@@ -3,6 +3,7 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import type { PoolClient } from 'pg';
 import { pool } from './db';
 import { tradingRoute, TradingError } from './trading';
+import { messagingRoute, MessagingError } from './messaging';
 import { sampleRecords, validateConnectorRecords, type ConnectorRecord } from './connector';
 
 export type DemoUser = { id: string; name: string; role: 'buyer' | 'owner' | 'staff' | 'operator'; organizationId: string | null };
@@ -163,6 +164,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
   try {
     requireLocalDemo(request);
     const route = path.join('/');
+    if (path[0] === 'inbox' || (path[0] === 'orders' && path[2] === 'messages')) return json(await messagingRoute(request, path, { body, currentUser }));
     if (['cart', 'orders'].includes(path[0])) return json(await tradingRoute(request, path, { body, currentUser }));
     if (request.method === 'GET' && route === 'bootstrap') {
       const user = await currentUser(request);
@@ -249,6 +251,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
     }
     throw new ApiError('NOT_FOUND', 404);
   } catch (error) {
+    if (error instanceof MessagingError) return json({ error: { code: error.code } }, error.status);
     if (error instanceof TradingError) return json({ error: { code: error.code, ...(error.details ? { details: error.details } : {}) } }, error.status);
     if (error instanceof ApiError) return json({ error: { code: error.code, ...(error.fields ? { fields: error.fields } : {}) } }, error.status);
     // Database diagnostics may contain credentials or private row values; never echo them to clients.

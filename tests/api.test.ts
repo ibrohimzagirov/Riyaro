@@ -275,7 +275,7 @@ test('private import cannot overwrite a public synthetic fixture by reusing its 
 
 
 // Trading tests share this process and its sequential DB suite: no races with foundation ACL fixtures.
-async function tradingActor(role: 'buyer' | 'owner' | 'staff' = 'buyer', organizationId: string | null = null) {
+async function tradingActor(role: 'buyer' | 'owner' | 'staff' | 'operator' = 'buyer', organizationId: string | null = null) {
   const id = `${run}-actor-${randomUUID()}`;
   const token = randomBytes(32).toString('hex');
   await pool.query('INSERT INTO demo_users(id,name,role,organization_id) VALUES($1,$2,$3,$4)', [id, 'Synthetic QA person', role, organizationId]);
@@ -694,4 +694,350 @@ test('Next rewriting the scheme from a forwarded header cannot enable a forged H
   }), ['session']);
   assert.equal(response.status, 403);
   assert.equal((await response.json()).error.code, 'DEMO_DISABLED');
+});
+
+
+async function thread(cookie: string, orderId: string, context = 'buyer', options: Record<string, string | number> = {}) {
+  const query = new URLSearchParams({ context, ...Object.fromEntries(Object.entries(options).map(([key,value]) => [key,String(value)])) });
+  const result = await request('GET', 'orders/'+orderId+'/messages?'+query, undefined, cookie);
+  assert.equal(result.response.status, 200, JSON.stringify(result.payload));
+  return result.payload;
+}
+async function inbox(cookie: string, context = 'buyer', options: Record<string,string|number> = {}) {
+  const query = new URLSearchParams({ context, ...Object.fromEntries(Object.entries(options).map(([key,value]) => [key,String(value)])) });
+  const result = await request('GET', 'inbox?'+query, undefined, cookie);
+  assert.equal(result.response.status, 200, JSON.stringify(result.payload));
+  return result.payload;
+}
+const sendMessage = (cookie: string, orderId: string, context: string, text: unknown, idempotencyKey = randomUUID()) =>
+  request('POST', 'orders/'+orderId+'/messages', { context, text, idempotencyKey }, cookie);
+async function sent(cookie: string, orderId: string, context: string, text: string, key = randomUUID()) {
+  const result = await sendMessage(cookie, orderId, context, text, key);
+  assert.equal(result.response.status, 200, JSON.stringify(result.payload));
+  return result.payload;
+}
+const readMessage = (cookie: string, orderId: string, context: string, messageId: string) =>
+  request('POST', 'orders/'+orderId+'/messages/read', { context, messageId }, cookie);
+function expectApiError(result: Awaited<ReturnType<typeof request>>, status: number, code: string) {
+  assert.equal(result.response.status, status, JSON.stringify(result.payload));
+  assert.equal(result.payload.error.code, code);
+}
+
+test('reading an empty order conversation creates neither thread, message nor read receipt', async () => {
+  const person = await tradingActor();
+  const order = await placeOrder(person.cookie);
+  const counts = () => pool.query('SELECT (SELECT count(*) FROM order_threads)::int AS threads, (SELECT count(*) FROM order_messages)::int AS messages, (SELECT count(*) FROM message_receipts)::int AS receipts');
+  const before = (await counts()).rows[0];
+  assert.equal((await thread(person.cookie, order.id)).thread, null);
+  assert.deepEqual((await thread(owner, order.id, 'seller')).messages, []);
+  assert.equal((await inbox(person.cookie)).threads.length, 0);
+  assert.deepEqual((await counts()).rows[0], before);
+});
+
+test('concurrent first messages create one conversation shared by the order and inbox', async () => {
+  const person = await tradingActor();
+  const order = await placeOrder(person.cookie);
+  const results = await Promise.all([
+    sent(person.cookie, order.id, 'buyer', 'Please confirm the part number.'),
+    sent(owner, order.id, 'seller', 'We are checking availability.'),
+  ]);
+  assert.equal(results[0].threadId, results[1].threadId);
+  const fromOrder = await thread(person.cookie, order.id);
+  assert.equal(fromOrder.messages.length, 2);
+  assert.equal(new Set(fromOrder.messages.map((m: {id:string}) => m.id)).size, 2);
+  assert.equal(fromOrder.thread.id, results[0].threadId);
+  const fromInbox = (await inbox(person.cookie)).threads.find((item: {orderId:string}) => item.orderId === order.id);
+  assert.equal(fromInbox.threadId, results[0].threadId);
+  assert.equal(fromInbox.latestMessage.id, fromOrder.messages.at(-1).id);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM order_threads WHERE order_id=$1', [order.id])).rows[0].n, 1);
+});
+
+test('another buyer, another store and an operator cannot read, send or mark this conversation', async () => {
+  const person = await tradingActor();
+  const stranger = await tradingActor();
+  const foreignSeller = await tradingActor('owner', 'demo-jeddah');
+  const operator = await tradingActor('operator');
+  const order = await placeOrder(person.cookie);
+  const first = await sent(person.cookie, order.id, 'buyer', 'Private order context.');
+  for (const [cookie, context] of [[stranger.cookie, 'buyer'], [foreignSeller.cookie, 'seller']]) {
+    expectApiError(await request('GET', 'orders/'+order.id+'/messages?context='+context, undefined, cookie), 404, 'ORDER_NOT_FOUND');
+    expectApiError(await sendMessage(cookie, order.id, context, 'Forbidden'), 404, 'ORDER_NOT_FOUND');
+    expectApiError(await readMessage(cookie, order.id, context, first.message.id), 404, 'ORDER_NOT_FOUND');
+  }
+  for (const context of ['buyer', 'seller']) {
+    expectApiError(await request('GET', 'inbox?context='+context, undefined, operator.cookie), 403, 'FORBIDDEN');
+    expectApiError(await sendMessage(operator.cookie, order.id, context, 'Forbidden'), 403, 'FORBIDDEN');
+  }
+  expectApiError(await request('GET', 'orders/'+order.id+'/messages?context=buyer'), 401, 'AUTH_REQUIRED');
+  assert.equal((await thread(person.cookie, order.id)).messages.length, 1);
+});
+
+test('owner and staff keep personal conversation access separate from their store workspace', async () => {
+  const personalOwner = await tradingActor('owner', 'demo-riyadh');
+  const personalStaff = await tradingActor('staff', 'demo-riyadh');
+  const jeddahSeller = await tradingActor('owner', 'demo-jeddah');
+  for (const person of [personalOwner, personalStaff]) {
+    const order = await placeOrder(person.cookie, 'fixture-2');
+    await sent(person.cookie, order.id, 'buyer', 'A personal purchase outside my store.');
+    assert.equal((await thread(person.cookie, order.id, 'buyer')).messages.length, 1);
+    expectApiError(await request('GET', 'orders/'+order.id+'/messages?context=seller', undefined, person.cookie), 404, 'ORDER_NOT_FOUND');
+    assert.equal((await thread(jeddahSeller.cookie, order.id, 'seller')).messages.length, 1);
+    expectApiError(await request('GET', 'orders/'+order.id+'/messages?context=buyer', undefined, jeddahSeller.cookie), 404, 'ORDER_NOT_FOUND');
+    assert.ok(!(await inbox(person.cookie, 'seller')).threads.some((item: {orderId:string}) => item.orderId === order.id));
+  }
+});
+
+test('message retry is durable, concurrent and idempotent; changed text cannot reuse its key', async () => {
+  const person = await tradingActor();
+  const order = await placeOrder(person.cookie);
+  const key = randomUUID();
+  const replies = await Promise.all([
+    sent(person.cookie, order.id, 'buyer', '  Original text  ', key),
+    sent(person.cookie, order.id, 'buyer', 'Original text', key),
+  ]);
+  assert.equal(replies[0].message.id, replies[1].message.id);
+  assert.deepEqual(replies.map(item => item.replayed).sort(), [false,true]);
+  expectApiError(await sendMessage(person.cookie, order.id, 'buyer', 'Changed text', key), 409, 'MESSAGE_KEY_CONFLICT');
+  const replay = await sent(person.cookie, order.id, 'buyer', 'Original text', key);
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.message.id, replies[0].message.id);
+  assert.equal((await thread(person.cookie, order.id)).messages.length, 1);
+});
+
+test('message keys are scoped to sender, order and context without merging unrelated messages', async () => {
+  const person = await tradingActor('owner', 'demo-riyadh');
+  const otherStaff = await tradingActor('staff', 'demo-riyadh');
+  const one = await placeOrder(person.cookie);
+  const two = await placeOrder(person.cookie);
+  const key = randomUUID();
+  const messages = [
+    await sent(person.cookie, one.id, 'buyer', 'Personal question', key),
+    await sent(person.cookie, one.id, 'seller', 'Store reply', key),
+    await sent(otherStaff.cookie, one.id, 'seller', 'Another staff reply', key),
+    await sent(person.cookie, two.id, 'buyer', 'Another order', key),
+  ];
+  assert.equal(new Set(messages.map(item => item.message.id)).size, 4);
+  assert.equal((await thread(person.cookie, one.id)).messages.length, 3);
+  assert.equal((await thread(person.cookie, two.id)).messages.length, 1);
+});
+
+test('message boundaries count Unicode code points, preserve mixed text and reject oversized text', async () => {
+  const person = await tradingActor();
+  const order = await placeOrder(person.cookie);
+  const mixed = '\u0645\u0631\u062D\u0628\u0627 001234-AB \u06F1\u06F2\nHello \u{1F680}';
+  assert.equal((await sent(person.cookie, order.id, 'buyer', '  '+mixed+'  ')).message.text, mixed);
+  const boundary = '\u{1F680}'.repeat(4000);
+  assert.equal((await sent(person.cookie, order.id, 'buyer', boundary)).message.text, boundary);
+  expectApiError(await sendMessage(person.cookie, order.id, 'buyer', boundary+'\u{1F680}'), 422, 'INVALID_MESSAGE');
+  assert.equal((await thread(person.cookie, order.id)).messages.length, 2);
+});
+
+test('malformed message text and forged author fields never create or rewrite history', async () => {
+  const person = await tradingActor();
+  const order = await placeOrder(person.cookie);
+  for (const value of ['', ' \n\t ', 'bad\u0000text', '\uD800', '\uDC00', 123, null, {}]) {
+    expectApiError(await sendMessage(person.cookie, order.id, 'buyer', value), 422, 'INVALID_MESSAGE');
+  }
+  expectApiError(await request('POST', 'orders/'+order.id+'/messages', {
+    context:'buyer', text:'Forged author', idempotencyKey:randomUUID(), senderId:'demo-owner', senderContext:'seller',
+  }, person.cookie), 422, 'INVALID_INPUT');
+  assert.equal((await thread(person.cookie, order.id)).thread, null);
+  const original = await sent(person.cookie, order.id, 'buyer', 'Price is a question, not a new quote.');
+  for (const method of ['PATCH','DELETE']) {
+    const result = await request(method, 'orders/'+order.id+'/messages/'+original.message.id, {text:'Changed'}, person.cookie);
+    assert.equal(result.response.status, 404);
+  }
+  assert.equal((await thread(person.cookie, order.id)).messages[0].text, original.message.text);
+  const unchanged = await request('GET', 'orders/'+order.id, undefined, person.cookie);
+  assert.equal(unchanged.payload.order.version, 1);
+  assert.equal(unchanged.payload.order.status, 'submitted');
+  assert.deepEqual(unchanged.payload.order.quotes, order.quotes);
+});
+
+
+test('message history paginates without gaps and fetching older pages does not mark new arrivals as seen', async () => {
+  const person = await tradingActor();
+  const order = await placeOrder(person.cookie);
+  const ids: string[] = [];
+  for (let i=1;i<=13;i++) ids.push((await sent(owner, order.id, 'seller', 'History '+i)).message.id);
+  let page = await thread(person.cookie, order.id, 'buyer', {limit:5});
+  assert.deepEqual(page.messages.map((m:{id:string})=>m.id), ids.slice(-5));
+  const unseen = await sent(owner, order.id, 'seller', 'A later arrival');
+  const collected = page.messages.map((m:{id:string})=>m.id);
+  while (page.nextBefore) {
+    page = await thread(person.cookie, order.id, 'buyer', {limit:5,before:page.nextBefore});
+    collected.unshift(...page.messages.map((m:{id:string})=>m.id));
+  }
+  assert.deepEqual(collected, ids);
+  assert.equal(page.latestMessageId, unseen.message.id);
+  expectApiError(await readMessage(person.cookie, order.id, 'buyer', unseen.message.id), 409, 'MESSAGE_NOT_SEEN');
+  const forward: string[] = [];
+  let after = ids[0];
+  do {
+    page = await thread(person.cookie, order.id, 'buyer', {limit:4,after});
+    forward.push(...page.messages.map((m:{id:string})=>m.id));
+    after = page.nextAfter;
+  } while (after);
+  assert.deepEqual(forward, [...ids.slice(1),unseen.message.id]);
+});
+
+test('inbox snapshot pagination does not lose a thread when it receives a newer message between pages', async () => {
+  const person = await tradingActor();
+  const created: Array<{id:string,messageId:string}> = [];
+  for (let i=0;i<6;i++) {
+    const order = await placeOrder(person.cookie);
+    const message = await sent(owner, order.id, 'seller', 'Initial '+i);
+    created.push({id:order.id,messageId:message.message.id});
+  }
+  let page = await inbox(person.cookie, 'buyer', {limit:2});
+  const initial = page.threads.slice();
+  await sent(owner, created[0].id, 'seller', 'Newest update must not move the old snapshot');
+  while (page.nextCursor) {
+    page = await inbox(person.cookie, 'buyer', {limit:2,cursor:page.nextCursor});
+    initial.push(...page.threads);
+  }
+  assert.deepEqual(initial.map((item:{orderId:string})=>item.orderId), created.map(item=>item.id).reverse());
+  assert.equal(initial.at(-1).latestMessage.id, created[0].messageId);
+  assert.equal((await inbox(person.cookie, 'buyer', {limit:2})).threads[0].orderId, created[0].id);
+});
+
+test('reading is explicit and per staff user; own and same-party messages are not incoming unread', async () => {
+  const person = await tradingActor();
+  const firstStaff = await tradingActor('staff','demo-riyadh');
+  const secondStaff = await tradingActor('staff','demo-riyadh');
+  const order = await placeOrder(person.cookie);
+  const question = await sent(person.cookie, order.id, 'buyer', 'Question for the store');
+  const count = async(cookie:string,context:string) => (await inbox(cookie, context)).threads.find((item:{orderId:string})=>item.orderId===order.id).unreadCount;
+  assert.equal(await count(person.cookie,'buyer'),0);
+  assert.equal(await count(firstStaff.cookie,'seller'),1);
+  assert.equal(await count(secondStaff.cookie,'seller'),1);
+  await thread(firstStaff.cookie,order.id,'seller');
+  assert.equal(await count(firstStaff.cookie,'seller'),1);
+  const read = await readMessage(firstStaff.cookie,order.id,'seller',question.message.id);
+  assert.equal(read.response.status,200);
+  assert.equal(read.payload.unreadCount,0);
+  assert.equal(await count(secondStaff.cookie,'seller'),1);
+  await sent(firstStaff.cookie,order.id,'seller','We will check.');
+  assert.equal(await count(firstStaff.cookie,'seller'),0);
+  assert.equal(await count(secondStaff.cookie,'seller'),1);
+  assert.equal(await count(person.cookie,'buyer'),1);
+});
+
+test('one owner buying from their own store has separate read contexts and never sees their own messages as unread', async () => {
+  const person = await tradingActor('owner','demo-riyadh');
+  const coworker = await tradingActor('staff','demo-riyadh');
+  const order = await placeOrder(person.cookie);
+  await sent(person.cookie,order.id,'buyer','My personal question.');
+  assert.equal((await inbox(person.cookie,'seller')).threads.find((t:{orderId:string})=>t.orderId===order.id).unreadCount,0);
+  assert.equal((await inbox(coworker.cookie,'seller')).threads.find((t:{orderId:string})=>t.orderId===order.id).unreadCount,1);
+  const reply = await sent(coworker.cookie,order.id,'seller','A colleague reply.');
+  const sellerBefore = await thread(person.cookie,order.id,'seller');
+  await thread(person.cookie,order.id,'buyer');
+  assert.equal((await readMessage(person.cookie,order.id,'buyer',reply.message.id)).response.status,200);
+  assert.equal((await thread(person.cookie,order.id,'seller')).readUpTo,sellerBefore.readUpTo);
+  assert.equal((await inbox(person.cookie,'buyer')).threads.find((t:{orderId:string})=>t.orderId===order.id).unreadCount,0);
+});
+
+test('read cursor cannot consume an unseen arrival and never moves backward under concurrent stale requests', async () => {
+  const person = await tradingActor();
+  const order = await placeOrder(person.cookie);
+  const first = await sent(owner,order.id,'seller','First response');
+  await thread(person.cookie,order.id);
+  const second = await sent(owner,order.id,'seller','A response after the screen loaded');
+  expectApiError(await readMessage(person.cookie,order.id,'buyer',second.message.id),409,'MESSAGE_NOT_SEEN');
+  const oldRead = await readMessage(person.cookie,order.id,'buyer',first.message.id);
+  assert.equal(oldRead.payload.unreadCount,1);
+  await thread(person.cookie,order.id);
+  const reads = await Promise.all([
+    readMessage(person.cookie,order.id,'buyer',second.message.id),
+    readMessage(person.cookie,order.id,'buyer',first.message.id),
+  ]);
+  assert.ok(reads.every(r=>r.response.status===200));
+  assert.equal((await thread(person.cookie,order.id)).readUpTo,second.message.id);
+  const again = await readMessage(person.cookie,order.id,'buyer',first.message.id);
+  assert.equal(again.payload.readUpTo,second.message.id);
+  assert.equal(again.payload.unreadCount,0);
+});
+
+test('foreign message IDs, malformed cursors and invalid query context cannot bypass conversation boundaries', async () => {
+  const person = await tradingActor();
+  const one = await placeOrder(person.cookie);
+  const two = await placeOrder(person.cookie);
+  const own = await sent(owner,one.id,'seller','Own thread');
+  const foreign = await sent(owner,two.id,'seller','Other thread');
+  await thread(person.cookie,one.id);
+  expectApiError(await readMessage(person.cookie,one.id,'buyer',foreign.message.id),404,'MESSAGE_NOT_FOUND');
+  expectApiError(await request('GET','orders/'+one.id+'/messages?context=buyer&before='+foreign.message.id,undefined,person.cookie),422,'INVALID_CURSOR');
+  for (const cursor of ['0','-1','1.5','NaN','9223372036854775808']) {
+    expectApiError(await readMessage(person.cookie,one.id,'buyer',cursor),422,'INVALID_CURSOR');
+  }
+  for (const query of ['context=buyer&limit=0','context=buyer&limit=101','context=buyer&before='+own.message.id+'&after='+own.message.id]) {
+    expectApiError(await request('GET','orders/'+one.id+'/messages?'+query,undefined,person.cookie),422,'INVALID_PAGINATION');
+  }
+  expectApiError(await request('GET','inbox?context=buyer&cursor=not-a-valid-cursor',undefined,person.cookie),422,'INVALID_CURSOR');
+  expectApiError(await request('GET','inbox?context=administrator',undefined,person.cookie),422,'INVALID_CONTEXT');
+  expectApiError(await request('GET','inbox?context=buyer&context=seller',undefined,person.cookie),422,'INVALID_INPUT');
+  assert.equal((await thread(person.cookie,one.id)).readUpTo,null);
+});
+
+test('role revocation, organization changes and disabling an account apply to the next messaging request', async () => {
+  const person = await tradingActor();
+  const employee = await tradingActor('staff','demo-riyadh');
+  const personalOrder = await placeOrder(employee.cookie,'fixture-2');
+  const order = await placeOrder(person.cookie);
+  const question = await sent(person.cookie,order.id,'buyer','Private question');
+  await thread(employee.cookie,order.id,'seller');
+  await pool.query("UPDATE demo_users SET organization_id='demo-jeddah' WHERE id=$1",[employee.id]);
+  expectApiError(await request('GET','orders/'+order.id+'/messages?context=seller',undefined,employee.cookie),404,'ORDER_NOT_FOUND');
+  await pool.query("UPDATE demo_users SET role='buyer',organization_id=NULL WHERE id=$1",[employee.id]);
+  expectApiError(await sendMessage(employee.cookie,order.id,'seller','Revoked role'),403,'FORBIDDEN');
+  expectApiError(await readMessage(employee.cookie,order.id,'seller',question.message.id),403,'FORBIDDEN');
+  assert.equal((await sent(employee.cookie,personalOrder.id,'buyer','Personal access remains')).message.senderContext,'buyer');
+  await pool.query('UPDATE demo_users SET enabled=false WHERE id=$1',[person.id]);
+  expectApiError(await request('GET','orders/'+order.id+'/messages?context=buyer',undefined,person.cookie),401,'AUTH_REQUIRED');
+  expectApiError(await sendMessage(person.cookie,order.id,'buyer','Disabled'),401,'AUTH_REQUIRED');
+});
+
+test('restricted store preserves readable history and personal discussion but blocks seller sending', async () => {
+  const person = await tradingActor();
+  const order = await placeOrder(person.cookie);
+  const message = await sent(person.cookie,order.id,'buyer','Existing conversation');
+  await pool.query("UPDATE organizations SET restricted=true WHERE id='demo-riyadh'");
+  try {
+    assert.equal((await thread(owner,order.id,'seller')).messages.length,1);
+    assert.equal((await readMessage(owner,order.id,'seller',message.message.id)).response.status,200);
+    expectApiError(await sendMessage(owner,order.id,'seller','Blocked store reply'),403,'STORE_RESTRICTED');
+    assert.equal((await sent(person.cookie,order.id,'buyer','A personal clarification remains possible')).message.senderContext,'buyer');
+    assert.equal((await thread(person.cookie,order.id)).messages.length,2);
+  } finally { await pool.query("UPDATE organizations SET restricted=false WHERE id='demo-riyadh'"); }
+});
+
+test('discussion remains available on final order states without reopening or changing the order', async () => {
+  const person = await tradingActor();
+  for (const action of ['confirm','reject','cancel']) {
+    const order = await placeOrder(person.cookie);
+    const changed = await orderAction(action==='cancel'?person.cookie:owner,order.id,action,1,action==='reject'?{reason:'Unavailable'}:{});
+    assert.equal(changed.response.status,200);
+    await sent(person.cookie,order.id,'buyer','Clarification about a final request.');
+    await sent(owner,order.id,'seller','A factual reply.');
+    const after = await request('GET','orders/'+order.id,undefined,person.cookie);
+    assert.equal(after.payload.order.status,changed.payload.order.status);
+    assert.deepEqual(after.payload.order.history,changed.payload.order.history);
+  }
+});
+
+test('inbox and message cursors preserve bigint IDs beyond JavaScript safe integer range', async () => {
+  const last = BigInt((await pool.query('SELECT last_value::text FROM order_messages_id_seq')).rows[0].last_value);
+  if (last < 9007199254740992n) await pool.query("SELECT setval('order_messages_id_seq',9007199254740992,true)");
+  const person = await tradingActor();
+  const one = await placeOrder(person.cookie);
+  const two = await placeOrder(person.cookie);
+  const first = await sent(owner,one.id,'seller','Big integer first');
+  const second = await sent(owner,two.id,'seller','Big integer second');
+  assert.ok(BigInt(first.message.id)>9007199254740991n);
+  const page = await inbox(person.cookie,'buyer',{limit:1});
+  assert.equal(page.threads[0].latestMessage.id,second.message.id);
+  const next = await inbox(person.cookie,'buyer',{limit:1,cursor:page.nextCursor});
+  assert.equal(next.threads[0].latestMessage.id,first.message.id);
+  assert.equal((await thread(person.cookie,one.id)).latestMessageId,first.message.id);
 });

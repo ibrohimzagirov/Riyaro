@@ -1,14 +1,14 @@
 export type FieldError = { field: string; code: string };
 export class ApiError extends Error {
-  constructor(public code: string, public fields: FieldError[] = [], public details?: unknown) { super(code); }
+  constructor(public code: string, public fields: FieldError[] = [], public details?: unknown, public status?: number) { super(code); }
 }
-export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+export async function api<T>(path: string, method = 'GET', body?: unknown, options?: { signal?: AbortSignal }): Promise<T> {
   let response: Response;
-  try { response = await fetch(`/api/${path}`, { method, headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' }); }
-  catch { throw new ApiError('connectionError'); }
+  try { response = await fetch(`/api/${path}`, { method, headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal: options?.signal }); }
+  catch (error) { if (options?.signal?.aborted) throw error; throw new ApiError('connectionError'); }
   let result;
-  try { result = await response.json(); } catch { throw new ApiError('server_error'); }
-  if (!response.ok) throw new ApiError(result.error?.code ?? 'server_error', Array.isArray(result.error?.fields) ? result.error.fields : [], result.error?.details);
+  try { result = await response.json(); } catch (error) { if (options?.signal?.aborted) throw error; throw new ApiError('server_error'); }
+  if (!response.ok) throw new ApiError(result.error?.code ?? 'server_error', Array.isArray(result.error?.fields) ? result.error.fields : [], result.error?.details, response.status);
   return result as T;
 }
 export function readLocal(key: string): string | null { try { return localStorage.getItem(key); } catch { return null; } }
