@@ -1,3 +1,4 @@
+import { fixtureComparison } from './catalog-comparison';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import type { PoolClient } from 'pg';
@@ -170,7 +171,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
       const user = await currentUser(request);
       const offers = (await pool.query(offerSelect + ' WHERE f.is_fixture=true AND f.published=true AND o.restricted=false ORDER BY f.id')).rows;
       const organizations = (await pool.query('SELECT id,name,city,true AS demo FROM organizations WHERE restricted=false ORDER BY id')).rows;
-      return json({ user, demo: true, offers, organizations, connector: user?.role === 'owner' && user.organizationId ? await connectorSummary(user.organizationId) : null });
+      return json({ user, demo: true, offers: offers.map(offer => ({...offer, comparisonIdentity: fixtureComparison(offer)})), organizations, connector: user?.role === 'owner' && user.organizationId ? await connectorSummary(user.organizationId) : null });
     }
     if (route === 'session' && request.method === 'POST') {
       const input = await body(request);
