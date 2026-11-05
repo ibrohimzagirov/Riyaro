@@ -1,0 +1,697 @@
+import assert from 'node:assert/strict';
+import { randomUUID, randomBytes, createHash } from 'node:crypto';
+import { after, before, test } from 'node:test';
+import type { ConnectorRecord } from '../src/lib/connector';
+
+// Never inherit a developer's DATABASE_URL or point this suite at working data.
+delete process.env.DATABASE_URL;
+Object.assign(process.env, { PGDATABASE: 'nurtech_autoparts_test', PGHOST: '/tmp', NODE_ENV: 'test', NURTECH_LOCAL_DEMO: 'true' });
+let pool: import('pg').Pool;
+let handleRequest: typeof import('../src/lib/server').handleRequest;
+let sampleRecords: typeof import('../src/lib/connector').sampleRecords;
+const origin = 'http://localhost:3000';
+const run = 'qa-' + randomUUID();
+const previewIds: string[] = [];
+const sessionHashes: string[] = [];
+const tradingActorIds: string[] = [];
+let owner = '';
+let staff = '';
+let buyer = '';
+
+async function request(method: string, path: string, body?: unknown, cookie = '', requestOrigin: string | null = origin, requestHost = 'localhost:3000') {
+  const headers = new Headers({ host: requestHost });
+  if (cookie) headers.set('cookie', cookie);
+  if (body !== undefined) headers.set('content-type', 'application/json');
+  if (requestOrigin !== null) headers.set('origin', requestOrigin);
+  const response = await handleRequest(new Request(`http://${requestHost}/api/${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), path.split('?')[0].split('/'));
+  const payload = await response.json();
+  return { response, payload };
+}
+
+async function login(persona: string) {
+  const result = await request('POST', 'session', { persona });
+  assert.equal(result.response.status, 200, JSON.stringify(result.payload));
+  const header = result.response.headers.get('set-cookie');
+  assert.ok(header);
+  assert.match(header, /HttpOnly/i);
+  assert.match(header, /SameSite=Strict/i);
+  const cookie = header.split(';')[0];
+  sessionHashes.push(createHash('sha256').update(cookie.slice(cookie.indexOf('=') + 1)).digest('hex'));
+  return cookie;
+}
+
+const fixture = (suffix: string, revision = 2, extra: Partial<ConnectorRecord> = {}): ConnectorRecord => ({
+  ...sampleRecords()[0], eventId: `${run}-${suffix}-${revision}`, externalOfferId: `${run}-${suffix}`, revision, ...extra,
+});
+
+async function preview(record: ConnectorRecord | Record<string, unknown>, cookie = owner) {
+  const result = await request('POST', 'connector/preview', { records: [record] }, cookie);
+  assert.ok([200, 201].includes(result.response.status), JSON.stringify(result.payload));
+  assert.equal(typeof result.payload.previewId, 'string');
+  previewIds.push(result.payload.previewId);
+  return result.payload.previewId as string;
+}
+const apply = (previewId: string, cookie = owner) => request('POST', 'connector/apply', { previewId }, cookie);
+
+before(async () => {
+  const db = await import('../src/lib/db');
+  pool = db.pool;
+  handleRequest = (await import('../src/lib/server')).handleRequest;
+  sampleRecords = (await import('../src/lib/connector')).sampleRecords;
+  await db.setupDatabase();
+  const actual = await pool.query('SELECT current_database() AS name');
+  assert.equal(actual.rows[0].name, 'nurtech_autoparts_test');
+  owner = await login('owner');
+  staff = await login('staff');
+  buyer = await login('buyer');
+});
+
+after(async () => {
+  if (!pool) return;
+  try {
+    await pool.query('DELETE FROM checkout_requests WHERE buyer_id = ANY($1::text[])', [tradingActorIds]);
+    await pool.query('DELETE FROM trade_orders WHERE buyer_id = ANY($1::text[])', [tradingActorIds]);
+    await pool.query('DELETE FROM carts WHERE buyer_id = ANY($1::text[])', [tradingActorIds]);
+    await pool.query('DELETE FROM sessions WHERE user_id = ANY($1::text[])', [tradingActorIds]);
+    await pool.query('DELETE FROM demo_users WHERE id = ANY($1::text[])', [tradingActorIds]);
+    await pool.query('DELETE FROM import_runs WHERE preview_id = ANY($1::text[])', [previewIds]);
+    await pool.query('DELETE FROM connector_previews WHERE id = ANY($1::text[])', [previewIds]);
+    await pool.query('DELETE FROM connector_events WHERE event_id LIKE $1', [run + '%']);
+    await pool.query('DELETE FROM offers WHERE external_offer_id LIKE $1', [run + '%']);
+    await pool.query('DELETE FROM audit_events WHERE entity_id = ANY($1::text[])', [previewIds]);
+    await pool.query('DELETE FROM sessions WHERE token_hash = ANY($1::text[])', [sessionHashes]);
+  } finally { await pool.end(); }
+});
+
+test('unauthenticated and buyer requests cannot enter the private store workspace', async () => {
+  assert.equal((await request('GET', 'store')).response.status, 401);
+  assert.equal((await request('GET', 'store', undefined, buyer)).response.status, 403);
+  assert.equal((await request('GET', 'store', undefined, owner)).response.status, 200);
+  assert.equal((await request('GET', 'store', undefined, staff)).response.status, 200);
+});
+
+test('staff cannot alter a profile, inspect the source or apply an import', async () => {
+  assert.equal((await request('PATCH', 'store', { name: 'Forbidden', city: 'Riyadh', publicPhone: '', description: '' }, staff)).response.status, 403);
+  assert.equal((await request('GET', 'connector', undefined, staff)).response.status, 403);
+  assert.equal((await request('POST', 'connector/preview', { records: [fixture('staff')] }, staff)).response.status, 403);
+  assert.equal((await apply('unknown-preview', staff)).response.status, 403);
+});
+
+test('missing and foreign Origin are blocked before creating sessions or updating state', async () => {
+  for (const requestOrigin of [null, 'https://unrelated.example']) {
+    assert.equal((await request('POST', 'session', { persona: 'owner' }, '', requestOrigin)).response.status, 403);
+    assert.equal((await request('PATCH', 'store', {}, owner, requestOrigin)).response.status, 403);
+  }
+});
+
+test('demo identity cannot be enabled through a public host or by arbitrary JSON roles', async () => {
+  assert.ok([403, 404].includes((await request('POST', 'session', { persona: 'owner' }, '', 'https://public.example', 'public.example')).response.status));
+  assert.ok([400, 403].includes((await request('POST', 'session', { persona: 'administrator' })).response.status));
+  const result = await request('POST', 'session', { persona: 'buyer', role: 'operator', organizationId: 'demo-jeddah' });
+  if (result.response.status === 200) {
+    const cookie = result.response.headers.get('set-cookie')!.split(';')[0];
+    const bootstrap = await request('GET', 'bootstrap', undefined, cookie);
+    assert.equal(bootstrap.payload.user.role, 'buyer');
+    assert.equal(bootstrap.payload.user.organizationId, null);
+  } else assert.equal(result.response.status, 400);
+});
+
+test('database itself rejects NULL stock for in-stock and out-of-stock rows', async () => {
+  for (const status of ['in_stock', 'out_of_stock']) {
+    await assert.rejects(pool.query('UPDATE offers SET stock_status=$1, quantity=NULL WHERE id=$2', [status, 'fixture-1']), (error: unknown) => (error as { code: string }).code === '23514');
+  }
+});
+
+test('private store changes stay in the owner organization and remain a draft', async () => {
+  const before = await pool.query('SELECT * FROM store_drafts WHERE organization_id IN ($1,$2) ORDER BY organization_id', ['demo-riyadh', 'demo-jeddah']);
+  const mine = before.rows.find(row => row.organization_id === 'demo-riyadh');
+  const other = before.rows.find(row => row.organization_id === 'demo-jeddah');
+  try {
+    const result = await request('PATCH', 'store', { name: 'QA private draft', city: 'Riyadh', publicPhone: '', description: 'Local synthetic test', organizationId: 'demo-jeddah' }, owner);
+    assert.ok([200, 400].includes(result.response.status));
+    const theirs = await pool.query('SELECT * FROM store_drafts WHERE organization_id=$1', ['demo-jeddah']);
+    assert.deepEqual(theirs.rows[0], other);
+    if (result.response.status === 200) {
+      const own = await pool.query('SELECT name,status FROM store_drafts WHERE organization_id=$1', ['demo-riyadh']);
+      assert.equal(own.rows[0].name, 'QA private draft');
+      assert.equal(own.rows[0].status, 'draft');
+    }
+  } finally {
+    await pool.query('UPDATE store_drafts SET name=$1,city=$2,public_phone=$3,description=$4,updated_at=$5 WHERE organization_id=$6', [mine.name, mine.city, mine.public_phone, mine.description, mine.updated_at, 'demo-riyadh']);
+  }
+});
+
+test('a preview belonging to another organization is not usable by the owner', async () => {
+  const id = await preview(fixture('tenant'));
+  await pool.query('UPDATE connector_previews SET organization_id=$1,connector_id=$2 WHERE id=$3', ['demo-jeddah', 'connector-demo-jeddah', id]);
+  const result = await apply(id);
+  assert.ok([403, 404].includes(result.response.status));
+  assert.equal((await pool.query('SELECT id FROM offers WHERE external_offer_id=$1', [`${run}-tenant`])).rowCount, 0);
+});
+
+test('revoking owner rights after preview immediately prevents apply', async () => {
+  const id = await preview(fixture('revoke'));
+  try {
+    await pool.query("UPDATE demo_users SET role='staff' WHERE id='demo-owner'");
+    assert.equal((await apply(id)).response.status, 403);
+  } finally { await pool.query("UPDATE demo_users SET role='owner' WHERE id='demo-owner'"); }
+  assert.equal((await pool.query('SELECT id FROM offers WHERE external_offer_id=$1', [`${run}-revoke`])).rowCount, 0);
+});
+
+test('operator restriction applied after preview prevents the import effect', async () => {
+  const id = await preview(fixture('restriction'));
+  try {
+    await pool.query("UPDATE organizations SET restricted=true WHERE id='demo-riyadh'");
+    assert.ok([403, 409].includes((await apply(id)).response.status));
+  } finally { await pool.query("UPDATE organizations SET restricted=false WHERE id='demo-riyadh'"); }
+  assert.equal((await pool.query('SELECT id FROM offers WHERE external_offer_id=$1', [`${run}-restriction`])).rowCount, 0);
+});
+
+test('repeated and concurrent apply produce one private offer and one import run', async () => {
+  const record = fixture('repeat');
+  const id = await preview(record);
+  const results = await Promise.all([apply(id), apply(id)]);
+  assert.ok(results.every(r => r.response.status === 200), JSON.stringify(results.map(r => r.payload)));
+  assert.equal((await apply(id)).response.status, 200);
+  const offers = await pool.query('SELECT id,price::text,part_number,published FROM offers WHERE external_offer_id=$1', [record.externalOfferId]);
+  assert.equal(offers.rowCount, 1);
+  assert.equal(offers.rows[0].price, '49.50');
+  assert.equal(offers.rows[0].part_number, '001234-AB');
+  assert.equal(offers.rows[0].published, false);
+  assert.equal((await pool.query('SELECT id FROM import_runs WHERE preview_id=$1', [id])).rowCount, 1);
+  const bootstrap = await request('GET', 'bootstrap');
+  assert.equal(bootstrap.payload.offers.some((offer: { id: string }) => offer.id === offers.rows[0].id), false);
+});
+
+test('late revisions cannot overwrite a newer confirmed price', async () => {
+  const newest = fixture('revision', 10, { price: '79.90' });
+  const oldest = fixture('revision', 2, { price: '12.00' });
+  const newPreview = await preview(newest);
+  const oldPreview = await preview(oldest);
+  assert.equal((await apply(newPreview)).response.status, 200);
+  assert.equal((await apply(oldPreview)).response.status, 200);
+  const offer = await pool.query('SELECT price::text,source_revision FROM offers WHERE external_offer_id=$1', [newest.externalOfferId]);
+  assert.equal(offer.rows[0].price, '79.90');
+  assert.equal(offer.rows[0].source_revision, 10);
+});
+
+test('same event id with changed payload conflicts and rolls back changes', async () => {
+  const record = fixture('event-conflict');
+  const first = await preview(record);
+  assert.equal((await apply(first)).response.status, 200);
+  const second = await preview({ ...record, price: '99.99' });
+  const result = await apply(second);
+  assert.equal(result.response.status, 409);
+  const offer = await pool.query('SELECT price::text FROM offers WHERE external_offer_id=$1', [record.externalOfferId]);
+  assert.equal(offer.rows[0].price, '49.50');
+  assert.equal((await pool.query('SELECT id FROM import_runs WHERE preview_id=$1', [second])).rowCount, 0);
+});
+
+test('invalid preview and empty batch never clear existing offers', async () => {
+  const before = (await pool.query('SELECT count(*)::integer AS count FROM offers')).rows[0].count;
+  const result = await request('POST', 'connector/preview', { records: [{ ...fixture('invalid'), price: '1,234' }] }, owner);
+  assert.ok([200, 201, 400, 422].includes(result.response.status));
+  if (result.payload.previewId) {
+    previewIds.push(result.payload.previewId);
+    assert.ok([400, 409, 422].includes((await apply(result.payload.previewId)).response.status));
+  }
+  const empty = await request('POST', 'connector/preview', { records: [] }, owner);
+  if (empty.payload.previewId) previewIds.push(empty.payload.previewId);
+  assert.equal((await pool.query('SELECT count(*)::integer AS count FROM offers')).rows[0].count, before);
+});
+
+
+test('production mode and missing explicit demo opt-in disable all demo APIs', async () => {
+  const previousMode = process.env.NODE_ENV;
+  const previousOptIn = process.env.NURTECH_LOCAL_DEMO;
+  try {
+    Object.assign(process.env, { NODE_ENV: 'production', NURTECH_LOCAL_DEMO: 'true' });
+    assert.equal((await request('GET', 'bootstrap')).response.status, 403);
+    assert.equal((await request('POST', 'session', { persona: 'owner' })).response.status, 403);
+    Object.assign(process.env, { NODE_ENV: 'test', NURTECH_LOCAL_DEMO: 'false' });
+    assert.equal((await request('GET', 'bootstrap')).response.status, 403);
+  } finally { Object.assign(process.env, { NODE_ENV: previousMode, NURTECH_LOCAL_DEMO: previousOptIn }); }
+});
+
+test('a conflict at the end of a batch rolls back its earlier successful rows and inbox events', async () => {
+  const original = fixture('batch-conflict');
+  assert.equal((await apply(await preview(original))).response.status, 200);
+  const fresh = fixture('batch-must-rollback');
+  const result = await request('POST', 'connector/preview', { records: [fresh, { ...original, price: '200.00' }] }, owner);
+  assert.equal(result.response.status, 200);
+  const id = result.payload.previewId;
+  assert.equal(typeof id, 'string');
+  previewIds.push(id);
+  assert.equal((await apply(id)).response.status, 409);
+  assert.equal((await pool.query('SELECT id FROM offers WHERE external_offer_id=$1', [fresh.externalOfferId])).rowCount, 0);
+  assert.equal((await pool.query('SELECT event_id FROM connector_events WHERE event_id=$1', [fresh.eventId])).rowCount, 0);
+  assert.equal((await pool.query('SELECT id FROM import_runs WHERE preview_id=$1', [id])).rowCount, 0);
+  assert.equal((await pool.query('SELECT price::text FROM offers WHERE external_offer_id=$1', [original.externalOfferId])).rows[0].price, '49.50');
+});
+
+test('simultaneous source revisions finish at the newest revision without duplicates', async () => {
+  const records = [fixture('concurrent-revisions', 4, { price: '40.00' }), fixture('concurrent-revisions', 20, { price: '200.00' }), fixture('concurrent-revisions', 7, { price: '70.00' })];
+  const ids: string[] = [];
+  for (const item of records) ids.push(await preview(item));
+  const results = await Promise.all(ids.map(id => apply(id)));
+  assert.ok(results.every(result => result.response.status === 200));
+  const saved = await pool.query('SELECT price::text,source_revision FROM offers WHERE external_offer_id=$1', [records[0].externalOfferId]);
+  assert.equal(saved.rowCount, 1);
+  assert.equal(saved.rows[0].source_revision, 20);
+  assert.equal(saved.rows[0].price, '200.00');
+});
+
+
+test('private import cannot overwrite a public synthetic fixture by reusing its external id', async () => {
+  const before = (await pool.query("SELECT * FROM offers WHERE id='fixture-1'")).rows[0];
+  const record = fixture('reserved-id', 100, { externalOfferId: 'fixture-1', price: '1.00' });
+  const id = await preview(record);
+  const result = await apply(id);
+  assert.equal(result.response.status, 409);
+  assert.equal(result.payload.error.code, 'RESERVED_EXTERNAL_ID');
+  const after = (await pool.query("SELECT * FROM offers WHERE id='fixture-1'")).rows[0];
+  assert.deepEqual(after, before);
+});
+
+
+// Trading tests share this process and its sequential DB suite: no races with foundation ACL fixtures.
+async function tradingActor(role: 'buyer' | 'owner' | 'staff' = 'buyer', organizationId: string | null = null) {
+  const id = `${run}-actor-${randomUUID()}`;
+  const token = randomBytes(32).toString('hex');
+  await pool.query('INSERT INTO demo_users(id,name,role,organization_id) VALUES($1,$2,$3,$4)', [id, 'Synthetic QA person', role, organizationId]);
+  tradingActorIds.push(id);
+  await pool.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')", [createHash('sha256').update(token).digest('hex'), id]);
+  return { id, cookie: `nurtech_local_session=${token}` };
+}
+async function getCart(cookie: string) {
+  const result = await request('GET', 'cart', undefined, cookie);
+  assert.equal(result.response.status, 200, JSON.stringify(result.payload));
+  return result.payload.cart;
+}
+async function addCart(cookie: string, offerId = 'fixture-1', quantity = 1, availabilityAcknowledged = false) {
+  const previous = await getCart(cookie);
+  const result = await request('POST', 'cart/items', { offerId, quantity, expectedVersion: previous.version, availabilityAcknowledged }, cookie);
+  assert.equal(result.response.status, 200, JSON.stringify(result.payload));
+  return result.payload.cart;
+}
+async function placeOrder(cookie: string, offerId = 'fixture-1') {
+  const cart = await addCart(cookie, offerId);
+  const result = await request('POST', 'orders', { idempotencyKey: randomUUID(), cartVersion: cart.version }, cookie);
+  assert.equal(result.response.status, 200, JSON.stringify(result.payload));
+  return result.payload.orders[0];
+}
+const orderAction = (cookie: string, id: string, action: string, expectedVersion: number, extra: Record<string, unknown> = {}) => request('POST', `orders/${id}/${action}`, { expectedVersion, ...extra }, cookie);
+
+function quoteItems(order: { quote: { items: Array<{offerId: string; quantity: number; price: string}> } }, price = '50.10') {
+  return order.quote.items.map(item => ({ offerId: item.offerId, quantity: item.quantity, price }));
+}
+
+test('halala arithmetic stays exact for fractions and large totals', async () => {
+  const { moneyToHalalas, halalasToMoney } = await import('../src/lib/trading');
+  assert.equal(moneyToHalalas('0.10'), 10n);
+  assert.equal(halalasToMoney(moneyToHalalas('0.10') * 3n + moneyToHalalas('0.20') * 3n), '0.90');
+  assert.equal(halalasToMoney(moneyToHalalas('99999999.99') * 999n * 100n), '9989999999001.00');
+  for (const invalid of [0.1, '1,23', '01.00', '-0.01', '1.001', '1e2']) assert.throws(() => moneyToHalalas(invalid));
+});
+
+test('buyer, owner and staff have separate personal carts; a role change retains personal data', async () => {
+  const person = await tradingActor();
+  const otherOwner = await tradingActor('owner', 'demo-riyadh');
+  const otherStaff = await tradingActor('staff', 'demo-riyadh');
+  const cart = await addCart(person.cookie);
+  await pool.query("UPDATE demo_users SET role='owner',organization_id='demo-riyadh' WHERE id=$1", [person.id]);
+  assert.equal((await getCart(person.cookie)).items[0].offerId, 'fixture-1');
+  assert.equal((await getCart(otherOwner.cookie)).items.length, 0);
+  assert.equal((await getCart(otherStaff.cookie)).items.length, 0);
+  const injected = await request('POST', 'cart/items', { buyerId: person.id, offerId: 'fixture-1', quantity: 1, expectedVersion: 1 }, otherStaff.cookie);
+  assert.equal(injected.response.status, 422);
+  assert.equal((await getCart(person.cookie)).version, cart.version);
+  await addCart(otherStaff.cookie, 'fixture-2');
+  assert.equal((await getCart(otherOwner.cookie)).items.length, 0);
+  assert.equal((await getCart(person.cookie)).items[0].offerId, 'fixture-1');
+});
+
+test('cart updates use optimistic versions and explicit deletion preserves other lines', async () => {
+  const person = await tradingActor();
+  const initial = await getCart(person.cookie);
+  const first = await addCart(person.cookie);
+  const stale = await request('POST', 'cart/items', { offerId: 'fixture-2', quantity: 1, expectedVersion: initial.version }, person.cookie);
+  assert.equal(stale.response.status, 409);
+  assert.equal(stale.payload.error.code, 'VERSION_CONFLICT');
+  const second = await addCart(person.cookie, 'fixture-2');
+  const updated = await request('PATCH', 'cart/items/fixture-1', { quantity: 2, expectedVersion: second.version }, person.cookie);
+  assert.equal(updated.response.status, 200);
+  const removed = await request('DELETE', 'cart/items/fixture-1', { expectedVersion: updated.payload.cart.version }, person.cookie);
+  assert.equal(removed.response.status, 200);
+  assert.deepEqual(removed.payload.cart.items.map((item: {offerId: string}) => item.offerId), ['fixture-2']);
+  assert.ok(removed.payload.cart.version > first.version);
+});
+
+test('quantity and unavailable stock cannot be bypassed; unknown availability requires consent', async () => {
+  const person = await tradingActor();
+  const initial = await getCart(person.cookie);
+  for (const quantity of [0, -1, 1.5, 1000, '2']) {
+    assert.equal((await request('POST', 'cart/items', { offerId: 'fixture-1', quantity, expectedVersion: initial.version }, person.cookie)).response.status, 422);
+  }
+  const excess = await request('POST', 'cart/items', { offerId: 'fixture-1', quantity: 999, expectedVersion: initial.version }, person.cookie);
+  assert.equal(excess.payload.error.code, 'INSUFFICIENT_STOCK');
+  const zero = await request('POST', 'cart/items', { offerId: 'fixture-5', quantity: 1, expectedVersion: initial.version, availabilityAcknowledged: true }, person.cookie);
+  assert.equal(zero.payload.error.code, 'OUT_OF_STOCK');
+  const unknown = await request('POST', 'cart/items', { offerId: 'fixture-3', quantity: 1, expectedVersion: initial.version }, person.cookie);
+  assert.equal(unknown.payload.error.code, 'AVAILABILITY_ACK_REQUIRED');
+  const cart = await addCart(person.cookie, 'fixture-3', 1, true);
+  assert.equal(cart.items[0].availableQuantity, null);
+  assert.equal(cart.items[0].availabilityAcknowledged, true);
+  const order = await request('POST', 'orders', { cartVersion: cart.version, idempotencyKey: randomUUID() }, person.cookie);
+  assert.equal(order.response.status, 200);
+  assert.equal(order.payload.orders[0].reserved, false);
+  assert.equal(order.payload.orders[0].paid, false);
+});
+
+test('checkout is atomic across stores and exact retries keep child ids after cart cleanup', async () => {
+  const person = await tradingActor();
+  await addCart(person.cookie, 'fixture-1', 2);
+  const cart = await addCart(person.cookie, 'fixture-2', 1);
+  const input = { idempotencyKey: randomUUID(), cartVersion: cart.version };
+  const results = await Promise.all([request('POST', 'orders', input, person.cookie), request('POST', 'orders', input, person.cookie)]);
+  assert.ok(results.every(result => result.response.status === 200));
+  const firstIds = results[0].payload.orders.map((order: {id: string}) => order.id).sort();
+  assert.equal(firstIds.length, 2);
+  assert.deepEqual(results[1].payload.orders.map((order: {id: string}) => order.id).sort(), firstIds);
+  assert.equal((await getCart(person.cookie)).items.length, 0);
+  await pool.query("UPDATE checkout_requests SET created_at=now()-interval '180 days' WHERE buyer_id=$1 AND idempotency_key=$2", [person.id, input.idempotencyKey]);
+  const replay = await request('POST', 'orders', input, person.cookie);
+  assert.equal(replay.response.status, 200);
+  assert.equal(replay.payload.replayed, true);
+  assert.deepEqual(replay.payload.orders.map((order: {id: string}) => order.id).sort(), firstIds);
+  assert.equal((await pool.query('SELECT count(*)::integer AS count FROM trade_orders WHERE buyer_id=$1', [person.id])).rows[0].count, 2);
+  const conflict = await request('POST', 'orders', { ...input, cartVersion: input.cartVersion + 1 }, person.cookie);
+  assert.equal(conflict.payload.error.code, 'IDEMPOTENCY_CONFLICT');
+  assert.equal(conflict.response.status, 409);
+  const sum = await pool.query('SELECT sum(q.total_halalas)::text AS total FROM order_quotes q JOIN trade_orders o ON o.id=q.order_id WHERE o.buyer_id=$1 AND q.version=1', [person.id]);
+  assert.equal(sum.rows[0].total, '12250');
+});
+
+test('changed offer blocks checkout without creating children; explicit refresh allows a fresh request', async () => {
+  const person = await tradingActor();
+  await addCart(person.cookie, 'fixture-2');
+  const cart = await addCart(person.cookie, 'fixture-1');
+  const original = (await pool.query("SELECT price::text FROM offers WHERE id='fixture-1'")).rows[0].price;
+  try {
+    await pool.query("UPDATE offers SET price='43.10' WHERE id='fixture-1'");
+    const result = await request('POST', 'orders', { cartVersion: cart.version, idempotencyKey: randomUUID() }, person.cookie);
+    assert.equal(result.response.status, 409);
+    assert.equal(result.payload.error.code, 'CART_OFFERS_CHANGED');
+    assert.equal((await pool.query('SELECT id FROM trade_orders WHERE buyer_id=$1', [person.id])).rowCount, 0);
+    assert.equal((await getCart(person.cookie)).items.find((item: {offerId: string}) => item.offerId === 'fixture-1').price, original);
+    const refreshed = await request('POST', 'cart/refresh', { expectedVersion: cart.version }, person.cookie);
+    assert.equal(refreshed.response.status, 200);
+    assert.equal(refreshed.payload.cart.items.find((item: {offerId: string}) => item.offerId === 'fixture-1').price, '43.10');
+    const sent = await request('POST', 'orders', { cartVersion: refreshed.payload.cart.version, idempotencyKey: randomUUID() }, person.cookie);
+    assert.equal(sent.response.status, 200);
+    assert.equal(sent.payload.orders.length, 2);
+  } finally { await pool.query("UPDATE offers SET price=$1 WHERE id='fixture-1'", [original]); }
+});
+
+test('submitted quotation is immutable when the source offer later changes', async () => {
+  const person = await tradingActor();
+  const order = await placeOrder(person.cookie);
+  const original = (await pool.query("SELECT price::text FROM offers WHERE id='fixture-1'")).rows[0].price;
+  try {
+    await pool.query("UPDATE offers SET price='88.88' WHERE id='fixture-1'");
+    const reread = await request('GET', `orders/${order.id}`, undefined, person.cookie);
+    assert.equal(reread.response.status, 200);
+    assert.deepEqual(reread.payload.order.quote, order.quote);
+    assert.equal(reread.payload.order.quote.items[0].price, original);
+    assert.equal(reread.payload.order.paid, false);
+    assert.equal(reread.payload.order.reserved, false);
+  } finally { await pool.query("UPDATE offers SET price=$1 WHERE id='fixture-1'", [original]); }
+});
+
+test('personal orders, store queues and another buyer are isolated', async () => {
+  const person = await tradingActor('owner', 'demo-riyadh');
+  const stranger = await tradingActor();
+  const order = await placeOrder(person.cookie, 'fixture-2');
+  const personal = await request('GET', 'orders', undefined, person.cookie);
+  assert.ok(personal.payload.orders.some((row: {id: string}) => row.id === order.id));
+  const queue = await request('GET', 'orders?view=seller', undefined, person.cookie);
+  assert.equal(queue.response.status, 200);
+  assert.equal(queue.payload.orders.some((row: {id: string}) => row.id === order.id), false);
+  assert.equal((await request('GET', `orders/${order.id}`, undefined, stranger.cookie)).response.status, 404);
+  assert.equal((await request('GET', `orders/${order.id}`, undefined, staff)).response.status, 404);
+  assert.equal((await orderAction(person.cookie, order.id, 'confirm', order.version)).response.status, 403);
+  assert.equal((await request('GET', 'orders?view=seller', undefined, stranger.cookie)).response.status, 403);
+});
+
+test('seller can propose a new immutable quote; only the exact current version can be accepted', async () => {
+  const person = await tradingActor();
+  // Cross a decimal ID boundary to catch lexical event sorting (9,10,11 versus 10,11,9).
+  const sequence = BigInt((await pool.query('SELECT last_value::text FROM order_events_id_seq')).rows[0].last_value);
+  let boundary = 10n ** BigInt(sequence.toString().length);
+  while (boundary - 2n <= sequence) boundary *= 10n;
+  await pool.query("SELECT setval('order_events_id_seq',$1::bigint,true)", [(boundary - 2n).toString()]);
+  const order = await placeOrder(person.cookie);
+  const quoted = await orderAction(staff, order.id, 'quote', order.version, { items: quoteItems(order) });
+  assert.equal(quoted.response.status, 200);
+  assert.equal(quoted.payload.order.status, 'awaiting_customer');
+  assert.equal(quoted.payload.order.version, 2);
+  assert.deepEqual(quoted.payload.order.quotes[0], order.quote);
+  assert.equal((await orderAction(person.cookie, order.id, 'accept', 1)).payload.error.code, 'VERSION_CONFLICT');
+  const unauthorizedConfirmation = await orderAction(owner, order.id, 'confirm', 2);
+  assert.equal(unauthorizedConfirmation.payload.error.code, 'CUSTOMER_ACCEPTANCE_REQUIRED');
+  const accepted = await orderAction(person.cookie, order.id, 'accept', 2);
+  assert.equal(accepted.response.status, 200);
+  assert.equal(accepted.payload.order.status, 'confirmed');
+  assert.equal(accepted.payload.order.quote.total, '50.10');
+  assert.deepEqual(accepted.payload.order.history.map((item: {action: string}) => item.action), ['submitted', 'quoted', 'accepted']);
+  assert.equal((await orderAction(person.cookie, order.id, 'cancel', 2, { reason: 'Test' })).payload.error.code, 'CONFIRMED_CANCELLATION_UNAVAILABLE');
+});
+
+test('two seller tabs cannot silently replace each other’s quote', async () => {
+  const person = await tradingActor();
+  const order = await placeOrder(person.cookie);
+  const results = await Promise.all([
+    orderAction(owner, order.id, 'quote', 1, { items: quoteItems(order, '60.00') }),
+    orderAction(staff, order.id, 'quote', 1, { items: quoteItems(order, '70.00') }),
+  ]);
+  assert.deepEqual(results.map(result => result.response.status).sort(), [200, 409]);
+  const saved = await request('GET', `orders/${order.id}`, undefined, person.cookie);
+  assert.equal(saved.payload.order.quotes.length, 2);
+  assert.equal(saved.payload.order.version, 2);
+  assert.ok(['60.00', '70.00'].includes(saved.payload.order.quote.total));
+});
+
+test('buyer acceptance racing a newer seller quote cannot accept unseen terms', async () => {
+  const person = await tradingActor();
+  const order = await placeOrder(person.cookie);
+  const firstQuote = await orderAction(owner, order.id, 'quote', 1, { items: quoteItems(order, '61.00') });
+  assert.equal(firstQuote.response.status, 200);
+  const results = await Promise.all([
+    orderAction(person.cookie, order.id, 'accept', 2),
+    orderAction(staff, order.id, 'quote', 2, { items: quoteItems(order, '72.00') }),
+  ]);
+  assert.deepEqual(results.map(result => result.response.status).sort(), [200, 409]);
+  const saved = (await request('GET', `orders/${order.id}`, undefined, person.cookie)).payload.order;
+  if (saved.status === 'confirmed') {
+    assert.equal(saved.version, 2);
+    assert.equal(saved.quote.total, '61.00');
+  } else {
+    assert.equal(saved.status, 'awaiting_customer');
+    assert.equal(saved.version, 3);
+    assert.equal(saved.quote.total, '72.00');
+    assert.equal(saved.history.some((item: {action: string}) => item.action === 'accepted'), false);
+  }
+});
+
+test('cancel and confirm racing finish in one allowed state with one final event', async () => {
+  const person = await tradingActor();
+  const order = await placeOrder(person.cookie);
+  const results = await Promise.all([
+    orderAction(person.cookie, order.id, 'cancel', 1, { reason: 'Synthetic request no longer needed' }),
+    orderAction(owner, order.id, 'confirm', 1),
+  ]);
+  assert.deepEqual(results.map(result => result.response.status).sort(), [200, 409]);
+  const saved = (await request('GET', `orders/${order.id}`, undefined, person.cookie)).payload.order;
+  assert.ok(['cancelled', 'confirmed'].includes(saved.status));
+  assert.equal(saved.history.length, 2);
+  assert.equal(saved.paid, false);
+  assert.equal(saved.reserved, false);
+});
+
+test('rejection needs a reason, terminal states stay terminal and invalid transitions fail', async () => {
+  const person = await tradingActor();
+  const order = await placeOrder(person.cookie);
+  assert.equal((await orderAction(person.cookie, order.id, 'accept', 1)).payload.error.code, 'ORDER_STATE_CONFLICT');
+  assert.equal((await orderAction(owner, order.id, 'reject', 1, { reason: '' })).payload.error.code, 'INVALID_REASON');
+  const rejected = await orderAction(staff, order.id, 'reject', 1, { reason: 'Synthetic item unavailable' });
+  assert.equal(rejected.response.status, 200);
+  assert.equal(rejected.payload.order.history.at(-1).reason, 'Synthetic item unavailable');
+  assert.equal(rejected.payload.order.status, 'rejected');
+  assert.equal((await orderAction(owner, order.id, 'confirm', 1)).payload.error.code, 'ORDER_STATE_CONFLICT');
+  assert.equal((await orderAction(person.cookie, order.id, 'cancel', 1, { reason: 'Test' })).payload.error.code, 'ORDER_STATE_CONFLICT');
+  assert.equal((await request('PATCH', `orders/${order.id}`, { status: 'confirmed' }, person.cookie)).response.status, 404);
+});
+
+test('inactive users and revoked seller roles lose the next order action', async () => {
+  const person = await tradingActor();
+  const seller = await tradingActor('staff', 'demo-riyadh');
+  const order = await placeOrder(person.cookie);
+  await pool.query('UPDATE demo_users SET enabled=false WHERE id=$1', [person.id]);
+  assert.equal((await request('GET', `orders/${order.id}`, undefined, person.cookie)).response.status, 401);
+  assert.equal((await orderAction(person.cookie, order.id, 'cancel', 1, { reason: 'Test' })).response.status, 401);
+  await pool.query("UPDATE demo_users SET role='buyer',organization_id=NULL WHERE id=$1", [seller.id]);
+  assert.equal((await orderAction(seller.cookie, order.id, 'confirm', 1)).response.status, 404);
+  const saved = (await request('GET', `orders/${order.id}`, undefined, owner)).payload.order;
+  assert.equal(saved.status, 'submitted');
+});
+
+
+test('partial availability keeps a zero line visible and requires acceptance of the entire new quote', async () => {
+  const person = await tradingActor();
+  await addCart(person.cookie, 'fixture-1');
+  const cart = await addCart(person.cookie, 'fixture-4');
+  const submitted = await request('POST', 'orders', { idempotencyKey: randomUUID(), cartVersion: cart.version }, person.cookie);
+  assert.equal(submitted.response.status, 200);
+  const order = submitted.payload.orders[0];
+  const allZero = order.quote.items.map((item: {offerId: string;price: string}) => ({ offerId: item.offerId, price: item.price, quantity: 0 }));
+  const rejected = await orderAction(owner, order.id, 'quote', 1, { items: allZero });
+  assert.equal(rejected.response.status, 422);
+  assert.equal(rejected.payload.error.code, 'EMPTY_QUOTE');
+  const badZero = order.quote.items.map((item: {offerId: string;price: string}) => ({ offerId: item.offerId, price: '1.00', quantity: item.offerId === 'fixture-1' ? 0 : 1 }));
+  assert.equal((await orderAction(owner, order.id, 'quote', 1, { items: badZero })).payload.error.code, 'INVALID_QUOTE');
+  const items = order.quote.items.map((item: {offerId: string;price: string}) => ({ offerId: item.offerId, price: item.offerId === 'fixture-1' ? item.price : '200.00', quantity: item.offerId === 'fixture-1' ? 0 : 1 }));
+  const proposed = await orderAction(owner, order.id, 'quote', 1, { items });
+  assert.equal(proposed.response.status, 200);
+  assert.equal(proposed.payload.order.status, 'awaiting_customer');
+  assert.equal(proposed.payload.order.quote.items.length, 2);
+  assert.equal(proposed.payload.order.quote.items.find((item: {offerId: string}) => item.offerId === 'fixture-1').quantity, 0);
+  assert.equal(proposed.payload.order.quote.total, '200.00');
+  assert.deepEqual(proposed.payload.order.quotes[0], order.quote);
+  const accepted = await orderAction(person.cookie, order.id, 'accept', 2);
+  assert.equal(accepted.response.status, 200);
+  assert.equal(accepted.payload.order.quote.total, '200.00');
+  assert.equal(accepted.payload.order.quote.items.length, 2);
+});
+
+test('stock becoming zero produces an explicit checkout change and refresh cannot silently drop it', async () => {
+  const person = await tradingActor();
+  const cart = await addCart(person.cookie);
+  const original = (await pool.query("SELECT quantity,stock_status FROM offers WHERE id='fixture-1'")).rows[0];
+  try {
+    await pool.query("UPDATE offers SET quantity=0,stock_status='out_of_stock' WHERE id='fixture-1'");
+    const sent = await request('POST', 'orders', { idempotencyKey: randomUUID(), cartVersion: cart.version }, person.cookie);
+    assert.equal(sent.response.status, 409);
+    assert.equal(sent.payload.error.code, 'CART_OFFERS_CHANGED');
+    const refreshed = await request('POST', 'cart/refresh', { expectedVersion: cart.version, availabilityAcknowledged: true }, person.cookie);
+    assert.equal(refreshed.payload.error.code, 'OUT_OF_STOCK');
+    assert.equal((await getCart(person.cookie)).items.length, 1);
+    assert.equal((await getCart(person.cookie)).items[0].quantity, 1);
+    assert.equal((await pool.query('SELECT id FROM trade_orders WHERE buyer_id=$1', [person.id])).rowCount, 0);
+  } finally { await pool.query("UPDATE offers SET quantity=$1,stock_status=$2 WHERE id='fixture-1'", [original.quantity, original.stock_status]); }
+});
+
+test('a new unknown-stock state requires a fresh acknowledgement before checkout', async () => {
+  const person = await tradingActor();
+  const cart = await addCart(person.cookie);
+  const original = (await pool.query("SELECT quantity,stock_status FROM offers WHERE id='fixture-1'")).rows[0];
+  try {
+    await pool.query("UPDATE offers SET quantity=NULL,stock_status='unknown' WHERE id='fixture-1'");
+    assert.equal((await request('POST', 'orders', { idempotencyKey: randomUUID(), cartVersion: cart.version }, person.cookie)).payload.error.code, 'CART_OFFERS_CHANGED');
+    assert.equal((await request('POST', 'cart/refresh', { expectedVersion: cart.version }, person.cookie)).payload.error.code, 'AVAILABILITY_ACK_REQUIRED');
+    const refreshed = await request('POST', 'cart/refresh', { expectedVersion: cart.version, availabilityAcknowledged: true }, person.cookie);
+    assert.equal(refreshed.response.status, 200);
+    assert.equal(refreshed.payload.cart.items[0].availabilityAcknowledged, true);
+    const sent = await request('POST', 'orders', { idempotencyKey: randomUUID(), cartVersion: refreshed.payload.cart.version }, person.cookie);
+    assert.equal(sent.response.status, 200);
+    assert.equal(sent.payload.orders[0].reserved, false);
+  } finally { await pool.query("UPDATE offers SET quantity=$1,stock_status=$2 WHERE id='fixture-1'", [original.quantity, original.stock_status]); }
+});
+
+test('restricting a store blocks agreement but preserves access to history and buyer cancellation', async () => {
+  const person = await tradingActor();
+  const order = await placeOrder(person.cookie);
+  assert.equal((await orderAction(owner, order.id, 'quote', 1, { items: quoteItems(order) })).response.status, 200);
+  try {
+    await pool.query("UPDATE organizations SET restricted=true WHERE id='demo-riyadh'");
+    assert.equal((await request('GET', `orders/${order.id}`, undefined, person.cookie)).response.status, 200);
+    assert.equal((await request('GET', `orders/${order.id}`, undefined, owner)).response.status, 200);
+    assert.equal((await orderAction(person.cookie, order.id, 'accept', 2)).payload.error.code, 'STORE_RESTRICTED');
+    assert.equal((await orderAction(owner, order.id, 'quote', 2, { items: quoteItems(order, '55.00') })).payload.error.code, 'STORE_RESTRICTED');
+    const cancelled = await orderAction(person.cookie, order.id, 'cancel', 2, { reason: 'Synthetic cancellation after store restriction' });
+    assert.equal(cancelled.response.status, 200);
+    assert.equal(cancelled.payload.order.status, 'cancelled');
+    assert.equal(cancelled.payload.order.history.at(-1).reason, 'Synthetic cancellation after store restriction');
+  } finally { await pool.query("UPDATE organizations SET restricted=false WHERE id='demo-riyadh'"); }
+});
+
+test('a foreign store cannot mutate an order and unsupported tax treatment is not silently accepted', async () => {
+  const person = await tradingActor();
+  const foreign = await tradingActor('staff', 'demo-jeddah');
+  const order = await placeOrder(person.cookie);
+  assert.equal((await orderAction(foreign.cookie, order.id, 'confirm', 1)).response.status, 404);
+  assert.equal((await orderAction(foreign.cookie, order.id, 'quote', 1, { items: quoteItems(order) })).response.status, 404);
+  const original = (await pool.query("SELECT vat_included FROM offers WHERE id='fixture-1'")).rows[0].vat_included;
+  const newPerson = await tradingActor();
+  const cart = await getCart(newPerson.cookie);
+  try {
+    await pool.query("UPDATE offers SET vat_included=false WHERE id='fixture-1'");
+    const result = await request('POST', 'cart/items', { offerId: 'fixture-1', quantity: 1, expectedVersion: cart.version }, newPerson.cookie);
+    assert.equal(result.response.status, 409);
+    assert.equal(result.payload.error.code, 'OFFER_UNAVAILABLE');
+  } finally { await pool.query("UPDATE offers SET vat_included=$1 WHERE id='fixture-1'", [original]); }
+});
+
+
+test('browser origin follows the validated loopback Host when Next rewrites Request.url', async () => {
+  for (const host of ['127.0.0.1:3000', 'localhost:3000', '[::1]:3000']) {
+    const response = await handleRequest(new Request('http://localhost:3000/api/session', {
+      method: 'POST', headers: { host, origin: `http://${host}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ persona: 'buyer' }),
+    }), ['session']);
+    assert.equal(response.status, 200, `${host}: ${await response.text()}`);
+    const header = response.headers.get('set-cookie');
+    assert.ok(header);
+    const raw = header.split(';')[0].split('=')[1];
+    sessionHashes.push(createHash('sha256').update(raw).digest('hex'));
+  }
+});
+
+test('Origin must match the actual Host and scheme; forwarded headers cannot authorize another origin', async () => {
+  for (const requestOrigin of [
+    'http://127.0.0.1:3001', 'https://127.0.0.1:3000', 'http://localhost:3000',
+    'http://unrelated.example:3000', 'null', 'http://127.0.0.1:3000/path',
+  ]) {
+    const response = await handleRequest(new Request('http://localhost:3000/api/session', {
+      method: 'DELETE', headers: {
+        host: '127.0.0.1:3000', origin: requestOrigin,
+        'x-forwarded-host': 'unrelated.example:3000', 'x-forwarded-proto': 'https',
+        forwarded: 'for=127.0.0.1;host=unrelated.example:3000;proto=https',
+      },
+    }), ['session']);
+    assert.equal(response.status, 403, requestOrigin);
+    assert.equal((await response.json()).error.code, 'INVALID_ORIGIN');
+  }
+});
+
+test('a missing, external or malformed Host cannot enable local demo through URL parsing tricks', async () => {
+  for (const host of [null, '127.0.0.1:3001', 'unrelated.example:3000', 'unrelated.example@127.0.0.1:3000',
+    '127.0.0.1:3000/path', '127.0.0.1:3000,unrelated.example', '127.0.0.1:3000?ignored', '127.0.0.1:3000#ignored']) {
+    const headers = new Headers({ origin: host === '127.0.0.1:3001' ? 'http://127.0.0.1:3001' : 'http://127.0.0.1:3000', 'x-forwarded-host': '127.0.0.1:3000' });
+    if (host !== null) headers.set('host', host);
+    const response = await handleRequest(new Request('http://localhost:3000/api/session', { method: 'DELETE', headers }), ['session']);
+    assert.equal(response.status, 403, String(host));
+    assert.equal((await response.json()).error.code, 'DEMO_DISABLED');
+  }
+});
+
+
+test('Next rewriting the scheme from a forwarded header cannot enable a forged HTTPS origin', async () => {
+  const response = await handleRequest(new Request('https://localhost:3000/api/session', {
+    method: 'DELETE', headers: {
+      host: '127.0.0.1:3000', origin: 'https://127.0.0.1:3000',
+      'x-forwarded-proto': 'https', 'x-forwarded-host': '127.0.0.1:3000',
+    },
+  }), ['session']);
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error.code, 'DEMO_DISABLED');
+});
