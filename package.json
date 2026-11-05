@@ -1,0 +1,8 @@
+{
+  "name": "autoparts",
+  "private": true,
+  "scripts": {
+    "test": "bash scripts/test.sh",
+    "updatedesk:note": "node tools/updatedesk-note.mjs"
+  }
+}

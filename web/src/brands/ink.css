@@ -1,0 +1,17 @@
+/* Тушь · монохром: акцент — цвет текста, Geologica, острые углы, никакого цвета кроме статусов. Финансы, юристы, B2B, отчёты. */
+@import '@fontsource-variable/geologica';
+
+:root {
+  --brand-id: 'ink';
+  --brand-accent: #17171c;
+  --brand-accent-dark: #ededf0;
+  --brand-on-accent: #fff;
+  --brand-on-accent-dark: #111114;
+  --brand-tint: 0%;
+  --brand-font-text: 'Geologica Variable';
+  --brand-font-display: 'Geologica Variable';
+  --brand-display-weight: 700;
+  --brand-display-tracking: -.025em;
+  --brand-radius: 6px;
+  --brand-radius-card: 10px;
+}

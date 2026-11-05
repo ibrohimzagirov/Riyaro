@@ -1,0 +1,4 @@
+{
+  "//": "Dev-прокси: /api/* фронта (:4200) уходит на NestJS (:3634) — один origin, без CORS.",
+  "/api": { "target": "http://localhost:3634", "secure": false, "changeOrigin": true }
+}

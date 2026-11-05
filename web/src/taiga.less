@@ -1,0 +1,33 @@
+// =============================================================
+// Агрегатный стиль Taiga UI для проекта.
+// НЕ подключаем taiga-ui-fonts.less — он тянет Manrope из Google
+// Fonts и ломает офлайн-сборку Angular. Шрифты брендов — из npm
+// (@fontsource-variable/*), собираются в бандл, сеть не нужна.
+// =============================================================
+@import '@taiga-ui/styles/taiga-ui-theme.less';
+
+// Структурные стили используемых компонентов Taiga.
+// appearance + icons — ФУНДАМЕНТАЛЬНЫЕ: коробки дропдаунов/календарей (фон,
+// рамка, тень) и иконки. Без них Taiga-компоненты выглядят «дефолтно».
+@import '@taiga-ui/styles/components/appearance.less';
+@import '@taiga-ui/styles/components/icons.less';
+@import '@taiga-ui/styles/components/button.less';
+@import '@taiga-ui/styles/components/textfield.less';
+@import '@taiga-ui/styles/components/badge.less';
+@import '@taiga-ui/styles/components/checkbox.less';
+@import '@taiga-ui/styles/components/radio.less';
+@import '@taiga-ui/styles/components/switch.less';
+@import '@taiga-ui/styles/components/notification.less';
+@import '@taiga-ui/styles/components/chip.less';
+@import '@taiga-ui/styles/components/label.less';
+@import '@taiga-ui/styles/components/link.less';
+@import '@taiga-ui/styles/components/icon.less';
+@import '@taiga-ui/styles/components/avatar.less';
+@import '@taiga-ui/styles/components/title.less';
+@import '@taiga-ui/styles/components/group.less';
+@import '@taiga-ui/styles/components/progress-bar.less';
+@import '@taiga-ui/styles/components/status.less';
+@import '@taiga-ui/styles/components/toast.less';
+@import '@taiga-ui/styles/components/block.less';
+
+// Шрифты задаёт бренд (brand.css → styles.css): --tui-typography-family-text/display.

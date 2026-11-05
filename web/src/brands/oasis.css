@@ -1,0 +1,18 @@
+/* Оазис · бирюза, Onest, мягкие скругления, фон чуть отдаёт зеленью. Обучение, здоровье, сервисы записи, консультации. */
+@import '@fontsource-variable/onest';
+
+:root {
+  --brand-id: 'oasis';
+  --brand-accent: #0b8576;
+  --brand-accent-dark: #2fb8a6;
+  --brand-on-accent: #fff;
+  --brand-on-accent-dark: #04211d;
+  --brand-action: #08705f;
+  --brand-tint: 5%;
+  --brand-font-text: 'Onest Variable';
+  --brand-font-display: 'Onest Variable';
+  --brand-display-weight: 650;
+  --brand-display-tracking: -.02em;
+  --brand-radius: 14px;
+  --brand-radius-card: 22px;
+}

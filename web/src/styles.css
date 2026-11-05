@@ -1,0 +1,217 @@
+/* =============================================================
+   NurTech — Liquid Glass (канон funnel-saas: MACOS_LIQUID_GLASS_SPEC.md).
+   Все цвета — из токенов Taiga UI (тема на <tui-root tuiTheme>), поверх —
+   слой «жидкого стекла»: полупрозрачный материал + размытие + блик по кромке.
+   Плотность macOS: контролы m/s, кегли 11–23, отступы кратно 4.
+   Характер проекта (акцент, оттенок фона, шрифты, радиусы) — в brand.css,
+   здесь только производные от --brand-*. Hex в компонентах не писать.
+   ============================================================= */
+@import './brand.css';
+@import '@fontsource-variable/noto-sans-arabic';
+
+:root {
+  /* Арабский — Noto Sans Arabic у всех брендов: шрифты брендов его не содержат, браузер скачает его только для арабского текста. */
+  --font-fallback: 'Noto Sans Arabic Variable', system-ui, 'Segoe UI', 'Geeza Pro', sans-serif;
+  --font-text: var(--brand-font-text), var(--font-fallback);
+  --font-display: var(--brand-font-display), var(--font-fallback);
+  --tui-typography-family-text: var(--font-text);
+  --tui-typography-family-display: var(--font-display);
+  --bg: #0e0e11; --text: #f1f1f3;
+}
+
+[tuiTheme] {
+  --bg: var(--tui-background-base);
+  --panel: var(--tui-background-elevation-1);
+  --panel-2: var(--tui-background-elevation-2);
+  --border: var(--tui-border-normal);
+  --text: var(--tui-text-primary);
+  --muted-c: var(--tui-text-secondary);
+  --faint-c: var(--tui-text-tertiary);
+  /* --accent — заливки (кнопка, активный пункт); --accent-ink — акцент текстом и иконками (у жёлтого бренда темнее). */
+  --accent: var(--tui-background-accent-1);
+  --accent-ink: var(--tui-text-action);
+  --on-accent: var(--tui-text-primary-on-accent-1);
+  --good: var(--tui-status-positive);
+  --mid: var(--tui-status-warning);
+  --low: var(--tui-status-negative);
+
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px;
+  --radius-xs: 6px; --radius-s: 8px; --radius-sm: 10px; --radius-md: var(--brand-radius); --radius-lg: var(--brand-radius-card); --radius-xl: calc(var(--brand-radius-card) + 4px); --radius-pill: 999px;
+  --fs-11: 11px; --fs-12: 12px; --fs-13: 13px; --fs-14: 14px; --fs-15: 15px; --fs-16: 16px;
+  --fs-17: 17px; --fs-18: 18px; --fs-20: 20px; --fs-22: 22px; --fs-23: 23px; --fs-26: 26px; --fs-30: 30px; --fs-38: 38px;
+  --hairline: rgba(0, 0, 0, .08);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, .10);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, .18);
+  --ease: .18s cubic-bezier(.2, .8, .2, 1);
+  --tui-radius-s: min(var(--brand-radius), 12px); --tui-radius-m: var(--brand-radius); --tui-radius-l: var(--brand-radius-card);
+
+  /* Жидкое стекло. */
+  --glass-blur: saturate(200%) blur(28px);
+  --glass-blur-soft: saturate(150%) blur(14px);
+  --glass-nav: color-mix(in srgb, var(--tui-background-base) 62%, transparent);
+  --glass-sheet: color-mix(in srgb, var(--panel) 84%, transparent);
+  --glass-pop: color-mix(in srgb, var(--panel-2) 90%, transparent);
+  --glass-card: color-mix(in srgb, var(--panel) 86%, transparent);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .16);
+  --glass-border: 1px solid rgba(255, 255, 255, .10);
+
+  /* Акцент бренда. Наведение и нажатие — тот же цвет темнее, чтобы любой пресет работал без ручной подборки. */
+  --tui-background-accent-1: var(--brand-accent);
+  --tui-background-accent-1-hover: color-mix(in oklab, var(--brand-accent), #000 9%);
+  --tui-background-accent-1-pressed: color-mix(in oklab, var(--brand-accent), #000 17%);
+  --tui-text-primary-on-accent-1: var(--brand-on-accent);
+  --tui-text-action: var(--brand-action, var(--brand-accent));
+  --tui-text-action-hover: color-mix(in oklab, var(--brand-action, var(--brand-accent)), #000 12%);
+}
+
+/* Светлая: матовое стекло под светом — блик и кромка заметнее. Фон и панели чуть окрашены акцентом (--brand-tint). */
+[tuiTheme]:not([tuiTheme='dark']) {
+  --tui-background-base: color-mix(in oklab, var(--brand-accent) var(--brand-tint), #f2f2f5);
+  --tui-background-elevation-1: color-mix(in oklab, var(--brand-accent) calc(var(--brand-tint) / 4), #ffffff);
+  --tui-background-elevation-2: color-mix(in oklab, var(--brand-accent) calc(var(--brand-tint) / 2), #f7f7f9);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .7);
+  --glass-border: 1px solid rgba(255, 255, 255, .55);
+  --mid: #9a5a00;
+  --low: #c42b45;
+  --good: #1b7a45;
+  --faint-c: #676a79;
+  --tui-text-tertiary: #676a79;
+}
+
+/* Тёмная premium-палитра funnel-saas: тёплый почти-чёрный и чёткие ступени поверхностей, с оттенком бренда. */
+[tuiTheme='dark'] {
+  --tui-background-base: color-mix(in oklab, var(--brand-accent-dark) var(--brand-tint), #0e0e11);
+  --tui-background-elevation-1: color-mix(in oklab, var(--brand-accent-dark) var(--brand-tint), #17171b);
+  --tui-background-elevation-2: color-mix(in oklab, var(--brand-accent-dark) var(--brand-tint), #202026);
+  --tui-background-elevation-3: var(--tui-background-elevation-2);
+  --tui-border-normal: rgba(255, 255, 255, .09);
+  --hairline: rgba(255, 255, 255, .07);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, .30);
+  --shadow-pop: 0 14px 36px rgba(0, 0, 0, .45);
+  --tui-background-accent-1: var(--brand-accent-dark);
+  --tui-background-accent-1-hover: color-mix(in oklab, var(--brand-accent-dark), #fff 10%);
+  --tui-background-accent-1-pressed: color-mix(in oklab, var(--brand-accent-dark), #000 12%);
+  --tui-text-primary-on-accent-1: var(--brand-on-accent-dark);
+  --tui-text-action: var(--brand-action-dark, var(--brand-accent-dark));
+  --tui-text-action-hover: color-mix(in oklab, var(--brand-action-dark, var(--brand-accent-dark)), #fff 12%);
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 400 var(--fs-14, 14px)/1.45 var(--font-text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+tui-root { background: var(--bg); color: var(--text); min-height: 100vh; font-family: inherit; }
+button, a, label, summary, [role='button'] { touch-action: manipulation; }
+a { color: inherit; }
+h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: var(--brand-display-weight); letter-spacing: var(--brand-display-tracking); text-wrap: balance; }
+h1 { line-height: 1.12; }
+p { margin: 0; }
+[tuiButton] { font-weight: 590 !important; }
+
+/* Браузерные поверхности — тоже часть дизайна. */
+::selection { background: color-mix(in srgb, var(--accent) 32%, transparent); }
+input, textarea { caret-color: var(--accent); }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
+.num, time { font-variant-numeric: tabular-nums; }
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 18%, transparent) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 16%, transparent); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+
+/* ===== Поверхности стекла (как в funnel-saas) ===== */
+/* Карточки как .card funnel-saas: сплошная панель + волосяная граница + блик кромки и короткая тень (без размытия — фон ровный). */
+.glass-card { background: var(--panel); border: 1px solid var(--hairline); border-radius: var(--radius-lg); box-shadow: var(--glass-edge), var(--shadow-card); }
+.glass-sheet { background: var(--panel); box-shadow: var(--glass-edge), var(--shadow-pop); }
+.glass-pop { background: var(--panel-2); border: 1px solid var(--hairline); border-radius: var(--radius-md); box-shadow: var(--shadow-pop); }
+tui-dropdown { background: var(--panel-2); color: var(--text); }
+.glass-nav { background: var(--bg); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-sheet { background: var(--glass-sheet); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+  .glass-pop { background: var(--glass-pop); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border: var(--glass-border); box-shadow: var(--glass-edge), var(--shadow-pop); }
+  /* Шапки и меню — как .topbar funnel-saas: фон 72% + blur(24px) saturate(1.8). */
+  .glass-nav { background: color-mix(in srgb, var(--tui-background-base) 72%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); }
+  tui-dropdown { background: var(--glass-pop) !important; -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+    border: var(--glass-border); box-shadow: var(--glass-edge), var(--shadow-pop) !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass-card, .glass-sheet, .glass-pop, .glass-nav, tui-dropdown { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .glass-card, .glass-sheet { background: var(--panel) !important; }
+  .glass-pop { background: var(--panel-2) !important; }
+  .glass-nav { background: var(--bg) !important; }
+}
+
+/* ===== Контролы, которых нет в Taiga или которые Taiga рисует не так ===== */
+/* Иконка-кнопка: видимый стеклянный квадрат (канон §4). */
+.icon-btn {
+  flex: none; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; cursor: pointer;
+  border-radius: var(--radius-s); border: 1px solid var(--border); color: var(--muted-c);
+  background: var(--glass-card, var(--panel-2)); font: inherit;
+  transition: background var(--ease), color var(--ease), border-color var(--ease), transform .1s ease;
+}
+.icon-btn:hover { color: var(--accent-ink); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel-2)); }
+.icon-btn:active { transform: scale(.92); }
+.icon-btn:disabled { opacity: .45; cursor: default; }
+.icon-btn.danger:hover { color: var(--low); border-color: var(--low); }
+.icon-btn.ghost { border-color: transparent; background: transparent; }
+.icon-btn tui-icon { font-size: 16px; }
+
+.glass-check {
+  appearance: none; margin: 0; flex: none; cursor: pointer; width: 18px; height: 18px; border-radius: 5px;
+  border: 1.5px solid var(--border); background: var(--glass-card, var(--panel-2)); position: relative;
+  transition: background .15s ease, border-color .15s ease;
+}
+.glass-check:hover { border-color: var(--accent); }
+.glass-check:checked { background: var(--accent); border-color: var(--accent); box-shadow: var(--glass-edge); }
+.glass-check:checked::after {
+  content: ''; position: absolute; inset-inline-start: 5px; top: 1px; width: 4px; height: 9px;
+  border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+
+/* Textarea — нативная (tuiTextarea даёт ResizeObserver-петлю, канон §4), в виде поля Taiga. */
+.g-area {
+  display: block; width: 100%; resize: vertical; min-height: 64px; font: inherit; font-size: var(--fs-14); line-height: 1.5;
+  color: var(--text); background: var(--tui-background-neutral-1, var(--panel-2)); border: 1px solid transparent;
+  border-radius: var(--radius-md); padding: 9px 12px; transition: border-color var(--ease), background var(--ease);
+  unicode-bidi: plaintext;
+}
+.g-area::placeholder { color: var(--faint-c); }
+.g-area:hover { background: var(--tui-background-neutral-1-hover, var(--panel-2)); }
+.g-area:focus { outline: none; border-color: var(--accent); background: var(--panel); }
+
+/* Плотность полей на десктопе — 36px, на тач — штатные 44px (канон §1). */
+@media (pointer: fine) {
+  tui-root { --tui-height-m: 2.25rem; }
+}
+tui-textfield { width: 100%; }
+
+/* ===== Служебные классы ===== */
+.muted { color: var(--muted-c); }
+.faint { color: var(--faint-c); }
+.err { color: var(--low); font-size: var(--fs-13); }
+.flip-rtl { display: inline-block; }
+[dir='rtl'] .flip-rtl { transform: scaleX(-1); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* <details> без системного треугольника: шеврон рисует разметка (.chev), поворот по [open]. */
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+details > summary .chev { transition: transform var(--ease); }
+details[open] > summary .chev { transform: rotate(90deg); }
+[dir='rtl'] details > summary .chev { transform: scaleX(-1); }
+[dir='rtl'] details[open] > summary .chev { transform: rotate(90deg); }
+
+/* Кромка стекла на высоких панелях: блик по краю, обращённому к контенту. */
+.edge-end { box-shadow: inset -1px 0 0 rgba(255, 255, 255, .06), var(--glass-edge); }
+[dir='rtl'] .edge-end { box-shadow: inset 1px 0 0 rgba(255, 255, 255, .06), var(--glass-edge); }
+.edge-start { box-shadow: inset 1px 0 0 rgba(255, 255, 255, .07), var(--glass-edge), var(--shadow-pop); }
+[dir='rtl'] .edge-start { box-shadow: inset -1px 0 0 rgba(255, 255, 255, .07), var(--glass-edge), var(--shadow-pop); }
+[tuiTheme]:not([tuiTheme='dark']) .edge-end, [tuiTheme]:not([tuiTheme='dark']) .edge-start { box-shadow: var(--glass-edge), var(--shadow-card); }
+
+/* Короткое проявление при смене содержимого, не хореография. */
+@keyframes swap-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.swap-in { animation: swap-in .18s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .swap-in { animation: none; } }

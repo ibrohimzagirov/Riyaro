@@ -1,0 +1,21 @@
+/* Шафран · насыщенный жёлтый с тёмным текстом на кнопках, Geologica в заголовках и Golos в тексте, крупные скругления. Мероприятия, туризм, детские проекты, розница. */
+@import '@fontsource-variable/geologica';
+@import '@fontsource-variable/golos-text';
+
+:root {
+  --brand-id: 'saffron';
+  --brand-accent: #f2a900;
+  --brand-accent-dark: #ffc23d;
+  --brand-on-accent: #1d1400;
+  --brand-on-accent-dark: #1d1400;
+  /* Жёлтый текст на светлом фоне не читается — ссылки и иконки темнее заливки. */
+  --brand-action: #8a5a00;
+  --brand-action-dark: #ffc23d;
+  --brand-tint: 7%;
+  --brand-font-text: 'Golos Text Variable';
+  --brand-font-display: 'Geologica Variable';
+  --brand-display-weight: 750;
+  --brand-display-tracking: -.02em;
+  --brand-radius: 16px;
+  --brand-radius-card: 24px;
+}

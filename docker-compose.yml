@@ -1,0 +1,71 @@
+# Прод на общем сервере 45.77.66.108: за nginx-proxy (сеть webproxy, SSL выпускает acme-companion).
+# Имя compose-проекта зафиксировано (name:) — тома не «теряются», если запустить из другой папки.
+# Лимиты памяти и ротация журналов обязательны (~/.claude/rules/deploy.md).
+name: autoparts
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 20m, max-file: "3" }
+
+services:
+  db:
+    image: postgres:18-alpine
+    container_name: autoparts-db
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?задай DB_PASSWORD в .env}
+      POSTGRES_DB: app
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 256m
+    memswap_limit: 256m
+    logging: *logging
+    networks: [internal]
+    restart: always
+
+  app:
+    build:
+      context: .
+      args:
+        REVISION: ${REVISION:-dev}
+    image: autoparts-app:latest
+    container_name: autoparts-app
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgres://app:${DB_PASSWORD}@db:5432/app
+      JWT_SECRET: ${JWT_SECRET:?задай JWT_SECRET в .env}
+      PUBLIC_URL: https://${DOMAIN:-autoparts.nurtech.dev}
+      OWNER_TG_IDS: ${OWNER_TG_IDS:?задай OWNER_TG_IDS в .env}
+      # Бот входа необязателен: без него — одноразовая ссылка (node dist/cli.js login-link <id>).
+      AUTH_BOT_TOKEN: ${AUTH_BOT_TOKEN:-}
+      AUTH_BOT_USERNAME: ${AUTH_BOT_USERNAME:-}
+      # Бот уведомлений (пусто — бот входа), куда слать ошибки сервера, пояс бизнеса.
+      BOT_TOKEN: ${BOT_TOKEN:-}
+      ALERT_CHAT_ID: ${ALERT_CHAT_ID:-}
+      BUSINESS_TZ: ${BUSINESS_TZ:-Asia/Riyadh}
+      # Связь с crm.nurtech.dev (nurtech-project link <slug>).
+      CRM_LINK_TOKEN: ${CRM_LINK_TOKEN:-}
+      CRM_TEAM_REMOVE: ${CRM_TEAM_REMOVE:-disable}
+      VIRTUAL_HOST: ${DOMAIN:-autoparts.nurtech.dev}
+      VIRTUAL_PORT: 3000
+      LETSENCRYPT_HOST: ${DOMAIN:-autoparts.nurtech.dev}
+    depends_on:
+      db: { condition: service_healthy }
+    mem_limit: 384m
+    memswap_limit: 384m
+    logging: *logging
+    networks: [internal, webproxy]
+    restart: always
+
+volumes:
+  pgdata:
+
+networks:
+  internal:
+  webproxy:
+    external: true

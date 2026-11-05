@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "crmUrl": "https://crm.nurtech.dev",
+  "projectSlug": "autoparts",
+  "githubOwner": "NurTechKSA",
+  "repository": "NurTechKSA/autoparts",
+  "visibility": "private",
+  "defaultBranch": "main",
+  "deploymentEnabled": false,
+  "crmProjectId": null,
+  "policySource": "https://crm.nurtech.dev/api/project-policy",
+  "policyVerifiedAt": null
+}

@@ -1,0 +1,18 @@
+/* NurTech · синий Telegram, системный шрифт Apple, ровные нейтральные поверхности. Внутренние инструменты NurTech: CRM, менеджер, админки. */
+/* Синий затемнён до WCAG AA (владелец 04.11.2026): белый на заливке 4,6:1; синий текстом — светлее на тёмном фоне, темнее на светлом. */
+:root {
+  --brand-id: 'nurtech';
+  --brand-accent: #1f74d6;
+  --brand-accent-dark: #1f74d6;
+  --brand-action: #1a6acb;
+  --brand-action-dark: #3390ec;
+  --brand-on-accent: #fff;
+  --brand-on-accent-dark: #fff;
+  --brand-tint: 0%;
+  --brand-font-text: -apple-system, BlinkMacSystemFont, 'SF Pro Text';
+  --brand-font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display';
+  --brand-display-weight: 700;
+  --brand-display-tracking: -.012em;
+  --brand-radius: 12px;
+  --brand-radius-card: 20px;
+}

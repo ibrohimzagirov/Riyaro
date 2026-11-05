@@ -1,0 +1,19 @@
+/* Угли · горячий оранжевый, широкий Unbounded в заголовках и Golos в тексте, тёплый фон. Еда, доставка, мероприятия, спорт. */
+@import '@fontsource-variable/unbounded';
+@import '@fontsource-variable/golos-text';
+
+:root {
+  --brand-id: 'ember';
+  --brand-accent: #c8430c;
+  --brand-accent-dark: #ff7a33;
+  --brand-on-accent: #fff;
+  --brand-on-accent-dark: #1f0b02;
+  --brand-action: #ad3a0a;
+  --brand-tint: 6%;
+  --brand-font-text: 'Golos Text Variable';
+  --brand-font-display: 'Unbounded Variable';
+  --brand-display-weight: 600;
+  --brand-display-tracking: -.01em;
+  --brand-radius: 10px;
+  --brand-radius-card: 16px;
+}

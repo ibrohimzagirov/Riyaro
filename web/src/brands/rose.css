@@ -1,0 +1,17 @@
+/* Гранат · малиновый, мягкий Commissioner, почти круглые кнопки. Красота, мода, подарки, семейные и детские сервисы. */
+@import '@fontsource-variable/commissioner';
+
+:root {
+  --brand-id: 'rose';
+  --brand-accent: #c92a62;
+  --brand-accent-dark: #ff5c93;
+  --brand-on-accent: #fff;
+  --brand-on-accent-dark: #2a0613;
+  --brand-tint: 5%;
+  --brand-font-text: 'Commissioner Variable';
+  --brand-font-display: 'Commissioner Variable';
+  --brand-display-weight: 800;
+  --brand-display-tracking: -.015em;
+  --brand-radius: 18px;
+  --brand-radius-card: 26px;
+}

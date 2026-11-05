@@ -1,0 +1,18 @@
+/* Мох · травяной зелёный, заголовки шрифтом с засечками Literata, текст Onest, сдержанные углы. Ферма, экология, книги, местное производство. */
+@import '@fontsource-variable/literata';
+@import '@fontsource-variable/onest';
+
+:root {
+  --brand-id: 'moss';
+  --brand-accent: #4a7424;
+  --brand-accent-dark: #8fc258;
+  --brand-on-accent: #fff;
+  --brand-on-accent-dark: #0f1a05;
+  --brand-tint: 6%;
+  --brand-font-text: 'Onest Variable';
+  --brand-font-display: 'Literata Variable';
+  --brand-display-weight: 600;
+  --brand-display-tracking: -.01em;
+  --brand-radius: 8px;
+  --brand-radius-card: 14px;
+}

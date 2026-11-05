@@ -1,0 +1,24 @@
+{
+  "autoparts": {
+    "enabled": false,
+    "branch": "main",
+    "targets": ["prod"],
+    "auto": true,
+    "auto_every": 120,
+    "upstream": "git@github.com:NurTechKSA/autoparts.git",
+    "upstream_key": "/root/.ssh/autoparts_deploy",
+    "deploy": "bash /opt/tgm-ship/adapters/folder-app.sh {sha}",
+    "deploy_env": {
+      "APP_DIR": "/opt/autoparts",
+      "APP_PREPARE": "git rev-parse HEAD > .revision",
+      "APP_EXCLUDE": "/.env /backups",
+      "APP_UP": "bash deploy/up.sh",
+      "APP_HEALTH": "docker exec autoparts-app wget -qO- http://127.0.0.1:3000/api/health/deep | grep -q '\"db\":true'",
+      "APP_WAIT": "90",
+      "APP_LOGS": "autoparts-app"
+    },
+    "revision": "cat /opt/autoparts/REVISION",
+    "health": "curl -fs -o /dev/null --max-time 10 https://autoparts.nurtech.dev/api/health/deep",
+    "_note": "Планируемый домен autoparts.nurtech.dev, не подтверждённый production; enabled=false. После явного подключения образ собирается на сервере, перед новыми миграциями — проверенный снимок базы в /opt/autoparts/backups (deploy/restore.sh); миграции на старте app. Откат — прежний код из /var/lib/tgm-ship/good/autoparts"
+  }
+}

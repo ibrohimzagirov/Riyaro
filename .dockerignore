@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/.angular
+server/public
+**/.env
+**/.env.*
+!**/.env.example
+.git
+*.log
+.DS_Store
+.updatedesk
+backups
