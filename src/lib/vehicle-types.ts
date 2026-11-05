@@ -19,7 +19,7 @@ export type VehicleLabel = Pick<VehicleSnapshot, 'id' | 'version' | 'nickname' |
 export type OfferBinding = {
   offerId: string; organizationId: string; partNumber: string; brand: string; category: string;
   comparisonIdentity: ComparisonIdentity | null; price: string; currency: string; vatIncluded: boolean;
-  sourceRevision: number; sourceUpdatedAt: string;
+  sourceRevision: number; sourceUpdatedAt: string; stockStatus?: string; availableQuantity?: number | null; checkedAt?: string;
 };
 export type FitmentEvidence = {
   id: string; kind: 'demo_source' | 'seller'; verdict: 'compatible' | 'incompatible' | 'needs_check';
@@ -28,18 +28,18 @@ export type FitmentEvidence = {
   offer: OfferBinding; requestId?: string; authorId?: string; authorName?: string; reason: string; demo: true;
 };
 export type FitmentResult = {
-  status: 'source_confirmed' | 'seller_confirmed' | 'needs_check' | 'incompatible';
+  status: 'source_confirmed' | 'seller_confirmed' | 'needs_check' | 'incompatible' | 'not_checked';
   evidence: FitmentEvidence[]; reason: string;
 };
 export type FitmentRequestEvent = {
-  id: string; version: number; decision: 'submitted' | 'confirmed' | 'need_info' | 'unavailable';
+  id: string; version: number; decision: 'submitted' | 'confirmed' | 'need_info' | 'unavailable' | 'customer_reply';
   actorId: string; actorName: string; actorRole: string; message: string | null;
-  offer: OfferBinding | null; evidence: FitmentEvidence | null; createdAt: string;
+  offer: OfferBinding | null; evidence: FitmentEvidence | null; validUntil: string | null; createdAt: string;
 };
 export type FitmentRequest = {
   id: string; buyerId: string; buyerName: string; organizationId: string;
   storeName: { ar: string; en: string; ru: string }; city: string;
-  vehicle: VehicleSnapshot; offerId: string | null; query: string | null; category: string | null;
+  vehicle: VehicleSnapshot | null; contextMode: 'general' | 'vehicle'; linkedOrderId: string | null; offerId: string | null; query: string | null; category: string | null;
   message: string | null; status: 'submitted' | 'confirmed' | 'need_info' | 'unavailable';
   version: number; history: FitmentRequestEvent[]; createdAt: string; updatedAt: string; demo: true;
 };

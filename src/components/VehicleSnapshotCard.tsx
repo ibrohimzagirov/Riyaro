@@ -3,6 +3,7 @@ import {useState} from 'react';
 import {Car,Copy,Check} from 'lucide-react';
 import type {VehicleSnapshot,FitmentResult} from '@/lib/vehicle-types';
 import type {Locale} from '@/lib/i18n';
+import {commerceCopy} from '@/lib/commerce-copy';
 import {vehicleCopy} from '@/lib/vehicle-copy';
 
 const copy={
@@ -19,16 +20,17 @@ export function tradeVehicleError(locale:Locale,code:string):string|null{
  if(code==='QUOTE_FITMENT_ACK_REQUIRED')return copy[locale].ack;
  return null;
 }
-export function VehicleLineLabel({vehicle,locale}:{vehicle?:VehicleSnapshot|null;locale:Locale}){
- return <p className="vehicle-line-label"><Car size={16}/>{vehicle?<><span>{vehicle.nickname}</span><bdi dir="ltr">…{vehicle.vinLast4}</bdi></>:copy[locale].legacy}</p>;
+export function VehicleLineLabel({vehicle,locale,contextMode}:{vehicle?:VehicleSnapshot|null;locale:Locale;contextMode?:'general'|'vehicle'}){
+ return <p className="vehicle-line-label"><Car size={16}/>{vehicle?<><span>{vehicle.nickname}</span><bdi dir="ltr">…{vehicle.vinLast4}</bdi></>:contextMode==='general'?commerceCopy(locale,'generalShort'):copy[locale].legacy}</p>;
 }
 export function FitmentNote({fitment,locale}:{fitment?:FitmentResult;locale:Locale}){
  if(!fitment)return null;
+ if(fitment.status==='not_checked')return <p className="fitment-quote-note">{commerceCopy(locale,'general')}</p>;
  return <p className="fitment-quote-note">{vehicleCopy(locale,fitment.status)} · {fitment.status==='seller_confirmed'?vehicleCopy(locale,'evidenceSeller'):vehicleCopy(locale,'evidenceDemo')}</p>;
 }
-export default function VehicleSnapshotCard({vehicle,locale,share=false}:{vehicle?:VehicleSnapshot|null;locale:Locale;share?:boolean}){
+export default function VehicleSnapshotCard({vehicle,locale,share=false,contextMode}:{vehicle?:VehicleSnapshot|null;locale:Locale;share?:boolean;contextMode?:'general'|'vehicle'}){
  const [copied,setCopied]=useState(false),[error,setError]=useState(false);
- if(!vehicle)return <p className="notice compact">{copy[locale].legacy}</p>;
+ if(!vehicle)return <p className="notice compact">{contextMode==='general'?commerceCopy(locale,'general'):copy[locale].legacy}</p>;
  return <section className="surface trade-vehicle-card"><h3><Car size={20}/>{vehicle.nickname}</h3>{share&&<p className="vin-share-note">{copy[locale].share}</p>}
  <dl><div><dt>{copy[locale].vin}</dt><dd><bdi dir="ltr">{vehicle.vin}</bdi><button className="icon-button" aria-label={vehicleCopy(locale,'copyVin')} onClick={async()=>{try{await navigator.clipboard.writeText(vehicle.vin);setCopied(true);setError(false);}catch{setError(true);}}}>{copied?<Check size={17}/>:<Copy size={17}/>}</button></dd></div>
  <div><dt>{copy[locale].version}</dt><dd>{vehicle.version}</dd></div>

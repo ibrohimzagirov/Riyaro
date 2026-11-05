@@ -14,7 +14,7 @@ type ImportRun = { id: string; received: number; changed: number; skipped: numbe
 type Connector = { id: string; type: string; status: string; realCrmConnected: boolean; publicationEnabled: boolean; lastImportAt: string | null; privateOfferCount: number; privateOffers: Offer[]; sampleRecords: unknown[]; recentRuns?: ImportRun[] };
 type Preview = { previewId: string; valid: boolean; total: number; accepted: number; rejected: number; errors: { row: number; field: string; code: string }[]; records: unknown[] };
 type Applied = { status: string; received: number; changed: number; skipped: number };
-type Props = { user: User | null; locale: Locale; chooseOwner: () => void; money: (n: string) => string; date: (d: string) => string; openRequests: () => void };
+type Props = { user: User | null; locale: Locale; chooseOwner: () => void; money: (n: string) => string; date: (d: string) => string; openRequests: () => void; initialTab?: 'profile' | 'integration' };
 
 const copy = {
   en: {
@@ -99,10 +99,10 @@ function safeText(value: unknown): string | null {
   return null;
 }
 
-export default function StoreWorkspace({ user, locale, chooseOwner, money, date, openRequests }: Props) {
+export default function StoreWorkspace({ user, locale, chooseOwner, money, date, openRequests, initialTab = 'profile' }: Props) {
   const t = (key: string) => translate(locale, key);
   const c = copy[locale];
-  const [tab, setTab] = useState<'profile' | 'integration'>('profile');
+  const [tab, setTab] = useState<'profile' | 'integration'>(initialTab);
   const [draft, setDraft] = useState<StoreDraft | null>(null);
   const [connector, setConnector] = useState<Connector | null>(null);
   const [loading, setLoading] = useState(false);

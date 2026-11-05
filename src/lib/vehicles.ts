@@ -103,7 +103,7 @@ async function offerById(client: PoolClient, offerId: string): Promise<OfferRow>
 function binding(row: OfferRow): OfferBinding {
   return { offerId: row.id, organizationId: row.organizationId, partNumber: row.partNumber, brand: row.brand, category: row.category,
     comparisonIdentity: fixtureComparison(row), price: row.price, currency: row.currency, vatIncluded: row.vatIncluded,
-    sourceRevision: row.sourceRevision, sourceUpdatedAt: iso(row.sourceUpdatedAt) };
+    sourceRevision: row.sourceRevision, sourceUpdatedAt: iso(row.sourceUpdatedAt), stockStatus: row.stockStatus, availableQuantity: row.quantity, checkedAt: iso(row.checkedAt) };
 }
 function sameBinding(a: OfferBinding, b: OfferBinding) {
   return a.offerId === b.offerId && a.organizationId === b.organizationId && a.partNumber === b.partNumber && a.brand === b.brand && a.category === b.category &&
@@ -133,13 +133,13 @@ export async function getFitmentEvidence(client: PoolClient, userId: string, veh
   const requestIds = (await client.query(`SELECT id FROM fitment_requests
     WHERE buyer_id=$1 AND vehicle_id=$2 AND vehicle_version=$3 AND organization_id=$4
     ORDER BY id FOR SHARE`, [userId, owned.id, owned.version, current.organizationId])).rows.map(row => row.id as string);
-  const replies = requestIds.length ? (await client.query(`SELECT e.evidence,e.decision,e.offer_binding FROM fitment_requests r
+  const replies = requestIds.length ? (await client.query(`SELECT e.evidence,e.decision,e.offer_binding,e.valid_until FROM fitment_requests r
     JOIN fitment_request_events e ON e.request_id=r.id AND e.version=r.version
     WHERE r.id=ANY($1::text[]) AND (r.offer_id=$2 OR e.offer_binding->>'offerId'=$2)
     AND e.decision<>'submitted'`, [requestIds, offerId])).rows : [];
   let unresolved = false;
   for (const reply of replies) {
-    if (reply.decision !== 'confirmed') { unresolved = true; continue; }
+    if (reply.decision !== 'confirmed' || !reply.valid_until || new Date(reply.valid_until).getTime() <= Date.now()) { unresolved = true; continue; }
     const item = reply.evidence as FitmentEvidence | null;
     if (!item || !sameBinding(item.offer, current)) { unresolved = true; continue; }
     evidence.push(item);
@@ -154,10 +154,10 @@ export async function getFitmentEvidence(client: PoolClient, userId: string, veh
 }
 async function requestView(client: PoolClient, row: Record<string, unknown>): Promise<FitmentRequest> {
   const history: FitmentRequestEvent[] = (await client.query(`SELECT id::text,version,decision,actor_id AS "actorId",actor_name AS "actorName",actor_role AS "actorRole",message,
-    offer_binding AS offer,evidence,created_at AS "createdAt" FROM fitment_request_events WHERE request_id=$1 ORDER BY version`, [row.id])).rows.map(e => ({ ...e, createdAt: iso(e.createdAt) }));
+    offer_binding AS offer,evidence,valid_until AS "validUntil",created_at AS "createdAt" FROM fitment_request_events WHERE request_id=$1 ORDER BY version`, [row.id])).rows.map(e => ({ ...e, validUntil: e.validUntil ? iso(e.validUntil) : null, createdAt: iso(e.createdAt) }));
   return { id: row.id as string, buyerId: row.buyer_id as string, buyerName: row.buyer_name as string, organizationId: row.organization_id as string,
     storeName: (row.recipient_snapshot as { storeName: FitmentRequest['storeName'] }).storeName, city: row.city as string,
-    vehicle: row.vehicle_snapshot as VehicleSnapshot, offerId: row.offer_id as string | null, query: row.query as string | null,
+    vehicle: (row.vehicle_snapshot ?? null) as VehicleSnapshot | null, contextMode: row.vehicle_snapshot ? 'vehicle' : 'general', linkedOrderId: (row.linked_order_id ?? null) as string | null, offerId: row.offer_id as string | null, query: row.query as string | null,
     category: row.category as string | null, message: row.message as string | null, status: row.status as FitmentRequest['status'],
     version: row.version as number, history, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at), demo: true };
 }
@@ -167,9 +167,44 @@ async function readRequest(client: PoolClient, id: string, user: DemoUser, lock 
   if (!row) throw new VehicleError('FITMENT_REQUEST_NOT_FOUND', 404);
   return row;
 }
-async function addEvent(client: PoolClient, id: string, eventVersion: number, decision: string, user: DemoUser, message: string | null, offer: OfferBinding | null, evidence: FitmentEvidence | null) {
-  await client.query(`INSERT INTO fitment_request_events(request_id,version,decision,actor_id,actor_name,actor_role,message,offer_binding,evidence)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [id, eventVersion, decision, user.id, user.name, user.role, message, offer, evidence]);
+async function addEvent(client: PoolClient, id: string, eventVersion: number, decision: string, user: DemoUser, message: string | null, offer: OfferBinding | null, evidence: FitmentEvidence | null, validUntil: string | null = null) {
+  await client.query(`INSERT INTO fitment_request_events(request_id,version,decision,actor_id,actor_name,actor_role,message,offer_binding,evidence,valid_until)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [id, eventVersion, decision, user.id, user.name, user.role, message, offer, evidence, validUntil]);
+}
+async function searchOffers(client: PoolClient, input: Record<string, unknown>, user: DemoUser | null) {
+  keys(input, ['vehicleId', 'vehicleVersion', 'city', 'query', 'category', 'brand', 'stockOnly']);
+  const hasVehicle = input.vehicleId !== null && input.vehicleId !== undefined && input.vehicleId !== '';
+  let vehicle: VehicleSnapshot | null = null;
+  if (hasVehicle) {
+    if (!user) throw new VehicleError('AUTH_REQUIRED', 401);
+    buyer(user); vehicle = await getVehicleSnapshot(client, user.id, input.vehicleId, input.vehicleVersion);
+  } else if (input.vehicleVersion !== undefined && input.vehicleVersion !== null) throw new VehicleError('VEHICLE_REQUIRED', 422);
+  const city = cityValue(input.city, true);
+  const query = text(input.query, 200) ?? '';
+  const category = text(input.category, 60) ?? '';
+  const brand = text(input.brand, 100) ?? '';
+  if (input.stockOnly !== undefined && typeof input.stockOnly !== 'boolean') throw new VehicleError('INVALID_INPUT', 422);
+  const candidates: OfferRow[] = (await client.query(offerSelect + ` WHERE f.published=true AND f.is_fixture=true AND o.restricted=false AND ($1::text IS NULL OR o.city=$1)
+    AND ($2='' OR f.category=$2) AND ($3='' OR f.brand=$3) AND ($4=false OR f.stock_status='in_stock') ORDER BY f.id FOR SHARE OF f,o`, [city, category, brand, input.stockOnly === true])).rows;
+  const offers = []; const unknownOffers = [];
+  for (const row of candidates) {
+    const haystack = [row.partNumber, row.brand, ...Object.values(row.name)].join(' ').toLocaleLowerCase();
+    if (query && !haystack.includes(query.toLocaleLowerCase())) continue;
+    const fitment: FitmentResult = vehicle ? await getFitmentEvidence(client, user!.id, vehicle, row.id) : { status: 'not_checked', evidence: [], reason: 'NO_VEHICLE_SELECTED' };
+    const item = { ...offerView(row), fitment };
+    if (!vehicle || fitment.status === 'source_confirmed' || fitment.status === 'seller_confirmed') offers.push(item);
+    else if (fitment.status === 'needs_check') unknownOffers.push(item);
+  }
+  const storesForCheck = (await client.query('SELECT id,name,city FROM organizations WHERE restricted=false AND ($1::text IS NULL OR city=$1) ORDER BY id FOR SHARE', [city])).rows;
+  return { vehicleId: vehicle?.id ?? null, vehicleVersion: vehicle?.version ?? null, city, resolution: vehicle?.resolution ?? null,
+    status: !vehicle ? 'general' : vehicle.resolution.status === 'resolved' ? 'ready' : vehicle.resolution.status, offers, unknownOffers, storesForCheck, provider: vehicleProvider };
+}
+function proposalDeadline(input: unknown): string {
+  if (input === undefined || input === null) return new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+  if (typeof input !== 'string') throw new VehicleError('INVALID_VALID_UNTIL', 422);
+  const value = Date.parse(input); const remaining = value - Date.now();
+  if (!Number.isFinite(value) || remaining < 60_000 || remaining > 30 * 24 * 60 * 60 * 1000) throw new VehicleError('INVALID_VALID_UNTIL', 422);
+  return new Date(value).toISOString();
 }
 type Dependencies = { body: (request: Request) => Promise<Record<string, unknown>>; currentUser: (request: Request, client: PoolClient, lock: boolean) => Promise<DemoUser | null> };
 /** Only called after the local-demo/same-origin gate. Identity and role are reread under lock. */
@@ -179,9 +214,13 @@ export async function vehicleRoute(request: Request, path: string[], deps: Depen
   try {
     await client.query('BEGIN');
     const user = await deps.currentUser(request, client, true);
-    if (!user) throw new VehicleError('AUTH_REQUIRED', 401);
-    buyer(user);
-    const result = await dispatch(client, request.method, path, input, user, new URL(request.url).searchParams.get('context'));
+    let result: unknown;
+    if (request.method === 'POST' && path.length === 2 && path[0] === 'fitment' && path[1] === 'search') result = await searchOffers(client, input, user);
+    else {
+      if (!user) throw new VehicleError('AUTH_REQUIRED', 401);
+      buyer(user);
+      result = await dispatch(client, request.method, path, input, user, new URL(request.url).searchParams.get('context'));
+    }
     await client.query('COMMIT');
     return result;
   } catch (error) { await client.query('ROLLBACK'); throw error; }
@@ -244,27 +283,6 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     return { activeVehicleId: id, city };
   }
   if (path[0] !== 'fitment') throw new VehicleError('NOT_FOUND', 404);
-  if (path[1] === 'search' && path.length === 2 && method === 'POST') {
-    keys(input, ['vehicleId', 'vehicleVersion', 'city', 'query', 'category', 'brand', 'stockOnly']);
-    const vehicle = await getVehicleSnapshot(client, user.id, input.vehicleId, input.vehicleVersion);
-    const city = cityValue(input.city)!;
-    const query = text(input.query, 200) ?? '';
-    const category = text(input.category, 60) ?? '';
-    const brand = text(input.brand, 100) ?? '';
-    if (input.stockOnly !== undefined && typeof input.stockOnly !== 'boolean') throw new VehicleError('INVALID_INPUT', 422);
-    const candidates: OfferRow[] = (await client.query(offerSelect + ` WHERE f.published=true AND f.is_fixture=true AND o.restricted=false AND o.city=$1
-      AND ($2='' OR f.category=$2) AND ($3='' OR f.brand=$3) AND ($4=false OR f.stock_status='in_stock') ORDER BY f.id FOR SHARE OF f,o`, [city, category, brand, input.stockOnly === true])).rows;
-    const offers = [];
-    for (const row of candidates) {
-      const haystack = [row.partNumber, row.brand, ...Object.values(row.name)].join(' ').toLocaleLowerCase();
-      if (query && !haystack.includes(query.toLocaleLowerCase())) continue;
-      const fitment = await getFitmentEvidence(client, user.id, vehicle, row.id);
-      if (fitment.status === 'source_confirmed' || fitment.status === 'seller_confirmed') offers.push({ ...offerView(row), fitment });
-    }
-    const storesForCheck = (await client.query('SELECT id,name,city FROM organizations WHERE restricted=false AND city=$1 ORDER BY id FOR SHARE', [city])).rows;
-    return { vehicleId: vehicle.id, vehicleVersion: vehicle.version, city, resolution: vehicle.resolution,
-      status: vehicle.resolution.status === 'resolved' ? 'ready' : vehicle.resolution.status, offers, storesForCheck, provider: vehicleProvider };
-  }
   if (path[1] !== 'requests') throw new VehicleError('NOT_FOUND', 404);
   if (path.length === 2 && method === 'GET') {
     if (context !== null && context !== 'buyer' && context !== 'seller') throw new VehicleError('INVALID_INPUT', 422);
@@ -280,8 +298,8 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     keys(input, ['vehicleId', 'vehicleVersion', 'city', 'organizationId', 'offerId', 'query', 'category', 'message', 'idempotencyKey']);
     if (typeof input.idempotencyKey !== 'string' || !/^[a-zA-Z0-9_-]{8,80}$/.test(input.idempotencyKey)) throw new VehicleError('INVALID_IDEMPOTENCY_KEY', 422);
     await garageLock(client, user.id);
-    const canonical = { vehicleId: text(input.vehicleId, 100, 'VEHICLE_REQUIRED', true), vehicleVersion: input.vehicleVersion,
-      city: cityValue(input.city), organizationId: text(input.organizationId, 100, 'INVALID_STORE', true),
+    const canonical = { vehicleId: text(input.vehicleId, 100, 'VEHICLE_REQUIRED'), vehicleVersion: input.vehicleVersion ?? null,
+      city: cityValue(input.city, true), organizationId: text(input.organizationId, 100, 'INVALID_STORE', true),
       offerId: text(input.offerId, 100), query: text(input.query, 200), category: text(input.category, 60), message: text(input.message, 2000) };
     const hash = createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
     const prior = (await client.query('SELECT * FROM fitment_requests WHERE buyer_id=$1 AND idempotency_key=$2 FOR SHARE', [user.id, input.idempotencyKey])).rows[0];
@@ -289,11 +307,12 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
       if (prior.payload_hash !== hash) throw new VehicleError('IDEMPOTENCY_CONFLICT', 409);
       return { request: await requestView(client, prior), replayed: true };
     }
-    const vehicle = await getVehicleSnapshot(client, user.id, canonical.vehicleId, canonical.vehicleVersion);
+    if (!canonical.vehicleId && canonical.vehicleVersion !== null) throw new VehicleError('VEHICLE_REQUIRED', 422);
+    const vehicle = canonical.vehicleId ? await getVehicleSnapshot(client, user.id, canonical.vehicleId, canonical.vehicleVersion) : null;
     if (!canonical.offerId && !canonical.query && !canonical.category && !canonical.message) throw new VehicleError('FITMENT_DETAILS_REQUIRED', 422);
     const org = (await client.query('SELECT id,name,city,restricted FROM organizations WHERE id=$1 FOR SHARE', [canonical.organizationId])).rows[0];
     if (!org || org.restricted) throw new VehicleError('STORE_UNAVAILABLE', 409);
-    if (org.city !== canonical.city) throw new VehicleError('STORE_CITY_MISMATCH', 422);
+    if (canonical.city && org.city !== canonical.city) throw new VehicleError('STORE_CITY_MISMATCH', 422);
     let selected: OfferBinding | null = null;
     if (canonical.offerId) {
       selected = binding(await offerById(client, canonical.offerId));
@@ -302,18 +321,59 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     const id = randomUUID();
     const row = (await client.query(`INSERT INTO fitment_requests(id,buyer_id,buyer_name,organization_id,recipient_snapshot,vehicle_id,vehicle_version,vehicle_snapshot,city,offer_id,query,category,message,idempotency_key,payload_hash)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
-    [id, user.id, user.name, org.id, { storeName: org.name, city: org.city }, vehicle.id, vehicle.version, vehicle, canonical.city, canonical.offerId, canonical.query, canonical.category, canonical.message, input.idempotencyKey, hash])).rows[0];
+    [id, user.id, user.name, org.id, { storeName: org.name, city: org.city }, vehicle?.id ?? null, vehicle?.version ?? null, vehicle, org.city, canonical.offerId, canonical.query, canonical.category, canonical.message, input.idempotencyKey, hash])).rows[0];
     await addEvent(client, id, 1, 'submitted', user, canonical.message, selected, null);
     return { request: await requestView(client, row), replayed: false };
   }
   if (path.length === 3 && method === 'GET') return { request: await requestView(client, await readRequest(client, path[2], user)) };
+  if (path.length === 4 && path[3] === 'details' && method === 'POST') {
+    keys(input, ['expectedVersion', 'message']);
+    const row = await readRequest(client, path[2], user, true);
+    if (row.buyer_id !== user.id) throw new VehicleError('FORBIDDEN',403);
+    checkVersion(input.expectedVersion,row.version);
+    if (row.linked_order_id) throw new VehicleError('FITMENT_REQUEST_CONVERTED',409);
+    const message = text(input.message,2000,'INVALID_MESSAGE',true)!;
+    const selected = (await client.query('SELECT offer_binding FROM fitment_request_events WHERE request_id=$1 AND offer_binding IS NOT NULL ORDER BY version DESC LIMIT 1',[row.id])).rows[0]?.offer_binding ?? null;
+    await addEvent(client,row.id,row.version+1,'customer_reply',user,message,selected,null);
+    const updated = (await client.query("UPDATE fitment_requests SET status='submitted',version=version+1,updated_at=now() WHERE id=$1 RETURNING *",[row.id])).rows[0];
+    return { request: await requestView(client,updated) };
+  }
+  if (path.length === 4 && path[3] === 'accept' && method === 'POST') {
+    keys(input, ['expectedVersion', 'idempotencyKey', 'quantity', 'availabilityAcknowledged']);
+    if (typeof input.idempotencyKey !== 'string' || !/^[a-zA-Z0-9_-]{8,80}$/.test(input.idempotencyKey)) throw new VehicleError('INVALID_IDEMPOTENCY_KEY', 422);
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`fitment-accept:${user.id}`]);
+    const row = await readRequest(client, path[2], user, true);
+    if (row.buyer_id !== user.id) throw new VehicleError('FORBIDDEN', 403);
+    const canonical = { requestId: row.id, expectedVersion: input.expectedVersion, quantity: input.quantity, availabilityAcknowledged: input.availabilityAcknowledged === true };
+    const hash = createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
+    const prior = (await client.query('SELECT * FROM fitment_acceptances WHERE request_id=$1 OR (buyer_id=$2 AND idempotency_key=$3) ORDER BY (buyer_id=$2 AND idempotency_key=$3) DESC', [row.id, user.id, input.idempotencyKey])).rows[0];
+    const trading = await import('./trading');
+    if (prior) {
+      if (prior.request_id !== row.id || prior.payload_hash !== hash) throw new VehicleError('IDEMPOTENCY_CONFLICT', 409);
+      return { request: await requestView(client, row), order: await trading.readLinkedOrder(client, prior.order_id, user), replayed: true };
+    }
+    checkVersion(input.expectedVersion, row.version);
+    if (row.linked_order_id || row.status !== 'confirmed') throw new VehicleError('FITMENT_REQUEST_STATE_CONFLICT', 409);
+    const latest = (await client.query('SELECT offer_binding,valid_until FROM fitment_request_events WHERE request_id=$1 AND version=$2', [row.id, row.version])).rows[0];
+    if (!latest?.valid_until || new Date(latest.valid_until).getTime() <= Date.now()) throw new VehicleError('FITMENT_PROPOSAL_EXPIRED', 409);
+    const selected = latest.offer_binding as OfferBinding | null;
+    if (!selected) throw new VehicleError('FITMENT_CONFIRMATION_REQUIRED', 409);
+    const fresh = binding(await offerById(client, selected.offerId));
+    if (fresh.organizationId !== row.organization_id || !sameBinding(selected, fresh)) throw new VehicleError('FITMENT_PROPOSAL_CHANGED', 409);
+    const car = row.vehicle_snapshot as VehicleSnapshot | null;
+    const order = await trading.createSelectionOrder(client, user, row.id, selected.offerId, car, input.quantity, input.availabilityAcknowledged === true);
+    await client.query('UPDATE fitment_requests SET linked_order_id=$1,updated_at=now() WHERE id=$2', [order.id, row.id]);
+    await client.query('INSERT INTO fitment_acceptances(request_id,buyer_id,idempotency_key,payload_hash,order_id) VALUES($1,$2,$3,$4,$5)', [row.id, user.id, input.idempotencyKey, hash, order.id]);
+    return { request: await requestView(client, { ...row, linked_order_id: order.id }), order, replayed: false };
+  }
   if (path.length === 4 && path[3] === 'reply' && method === 'POST') {
-    keys(input, ['expectedVersion', 'decision', 'offerId', 'message']);
+    keys(input, ['expectedVersion', 'decision', 'offerId', 'message', 'validUntil']);
     const row = await readRequest(client, path[2], user, true);
     if (!['owner', 'staff'].includes(user.role) || user.organizationId !== row.organization_id) throw new VehicleError('FORBIDDEN', 403);
     const org = (await client.query('SELECT restricted FROM organizations WHERE id=$1 FOR SHARE', [user.organizationId])).rows[0];
     if (!org || org.restricted) throw new VehicleError('STORE_RESTRICTED', 403);
     checkVersion(input.expectedVersion, row.version);
+    if (row.linked_order_id) throw new VehicleError('FITMENT_REQUEST_CONVERTED', 409);
     if (!['confirmed', 'need_info', 'unavailable'].includes(input.decision as string)) throw new VehicleError('INVALID_DECISION', 422);
     const decision = input.decision as string;
     const message = text(input.message, 2000, 'INVALID_MESSAGE', true)!;
@@ -324,8 +384,8 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
       selected = binding(await offerById(client, offerId));
       if (selected.organizationId !== row.organization_id) throw new VehicleError('INVALID_OFFER', 422);
       if (!selected.comparisonIdentity) throw new VehicleError('OFFER_CONDITION_REQUIRED', 422);
-      const vehicle = row.vehicle_snapshot as VehicleSnapshot;
-      evidence = { id: randomUUID(), kind: 'seller', verdict: 'compatible', vehicleId: vehicle.id, vehicleVersion: vehicle.version,
+      const vehicle = row.vehicle_snapshot as VehicleSnapshot | null;
+      if (vehicle) evidence = { id: randomUUID(), kind: 'seller', verdict: 'compatible', vehicleId: vehicle.id, vehicleVersion: vehicle.version,
         configurationId: vehicle.resolution.configurationId, sourceId: row.organization_id, sourceName: 'Explicit store VIN confirmation', dataVersion: `request-${row.version + 1}`,
         checkedAt: new Date().toISOString(), offer: selected, requestId: row.id, authorId: user.id, authorName: user.name,
         reason: message, demo: true };
@@ -335,7 +395,9 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
       // Otherwise a missing initial offer_id would let the old source green survive that contradiction.
       selected = (await client.query('SELECT offer_binding FROM fitment_request_events WHERE request_id=$1 AND offer_binding IS NOT NULL ORDER BY version DESC LIMIT 1', [row.id])).rows[0]?.offer_binding ?? null;
     }
-    await addEvent(client, row.id, row.version + 1, decision, user, message, selected, evidence);
+    const validUntil = decision === 'confirmed' ? proposalDeadline(input.validUntil) : null;
+    if (decision !== 'confirmed' && input.validUntil !== undefined) throw new VehicleError('INVALID_INPUT', 422);
+    await addEvent(client, row.id, row.version + 1, decision, user, message, selected, evidence, validUntil);
     const updated = (await client.query('UPDATE fitment_requests SET status=$1,version=version+1,updated_at=now() WHERE id=$2 RETURNING *', [decision, row.id])).rows[0];
     return { request: await requestView(client, updated) };
   }

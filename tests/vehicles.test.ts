@@ -97,9 +97,9 @@ test('provider separates unsupported, ambiguous, unavailable; arbitrary valid VI
   assert.equal(realUnknown.data.resolution.reason, 'REAL_PROVIDER_NOT_CONNECTED');
   assert.deepEqual(realUnknown.data.resolution.details, {});
 });
-test('fitment requires owned version and explicit city; exact fixture mapping, filters and separate store list', async () => {
+test('fitment requires owned version while city is optional; exact fixture mapping, filters and separate store list', async () => {
   const base = { vehicleId: cars[0].id, vehicleVersion: cars[0].version, city: 'Riyadh' };
-  assert.equal((await call('POST', 'fitment/search', { ...base, city: '' })).status, 422);
+  const allCities = await call('POST', 'fitment/search', { ...base, city: '' }); assert.equal(allCities.status, 200); assert.equal(allCities.data.city, null); assert.equal(new Set(allCities.data.offers.map((o: {city:string})=>o.city)).size, 3);
   assert.equal((await call('POST', 'fitment/search', { ...base, vehicleVersion: 99 })).status, 409);
   assert.equal((await call('POST', 'fitment/search', base, stranger)).status, 404);
   const found = await call('POST', 'fitment/search', { ...base, category: 'filters', query: '04152' });
@@ -131,7 +131,7 @@ test('explicit request sends immutable VIN only to selected store, idempotency d
   const key = randomUUID();
   const body = { vehicleId: unknown.id, vehicleVersion: unknown.version, city: 'Riyadh', organizationId: 'demo-riyadh', query: 'Oil filter', idempotencyKey: key };
   const first = await call('POST', 'fitment/requests', body); assert.equal(first.status, 200); check = first.data.request;
-  assert.equal(check.vehicle.vin, unknown.vin);
+  assert.equal(check.vehicle!.vin, unknown.vin);
   const retry = await call('POST', 'fitment/requests', body); assert.equal(retry.status, 200); assert.equal(retry.data.replayed, true); assert.equal(retry.data.request.id, check.id);
   assert.equal((await call('POST', 'fitment/requests', { ...body, query: 'Changed' })).status, 409);
   assert.equal((await call('GET', `fitment/requests/${check.id}`, undefined, stranger)).status, 404);
@@ -203,4 +203,29 @@ test('concurrent same-owner VIN creation yields one record and one explicit exis
   const results = await Promise.all([call('POST', 'vehicles', payload), call('POST', 'vehicles', payload)]);
   assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
   assert.equal(results.find(r => r.status === 409)!.data.error.code, 'VEHICLE_EXISTS');
+});
+
+test('public general search works without a garage, city or available VIN provider and never claims fitment', async () => {
+  const general = await call('POST','fitment/search',{query:'04152'},'');
+  assert.equal(general.status,200); assert.equal(general.data.status,'general');
+  assert.equal(general.data.vehicleId,null); assert.equal(general.data.vehicleVersion,null); assert.equal(general.data.city,null); assert.equal(general.data.resolution,null);
+  assert.deepEqual(general.data.offers.map((o:{id:string})=>o.id),['fixture-1','fixture-2','fixture-3']);
+  for(const offer of general.data.offers){ assert.equal(offer.fitment.status,'not_checked'); assert.deepEqual(offer.fitment.evidence,[]); }
+  const byCity = await call('POST','fitment/search',{query:'04152',city:'Jeddah'},'');
+  assert.deepEqual(byCity.data.offers.map((o:{id:string})=>o.id),['fixture-2']);
+  assert.equal((await call('POST','fitment/search',{city:'wrong'},'')).status,422);
+  assert.equal((await call('POST','fitment/search',{vehicleId:'private-id',vehicleVersion:1},'')).status,401);
+  assert.ok(!JSON.stringify(general.data).includes('vinOriginal'));
+  assert.ok(!JSON.stringify(general.data).includes('vinLast4'));
+});
+test('general search ignores saved active car and provider failure; city-only context remains separate', async () => {
+  const isolated = await actor('buyer'); const car = await add(vins[4],'Provider unavailable',isolated);
+  assert.equal((await call('POST','vehicle-context',{vehicleId:car.id,city:'Riyadh'},isolated)).status,200);
+  const scoped = await call('POST','fitment/search',{vehicleId:car.id,vehicleVersion:car.version},isolated);
+  assert.equal(scoped.data.status,'unavailable'); assert.equal(scoped.data.offers.length,0);
+  const general = await call('POST','fitment/search',{vehicleId:null,city:'Jeddah',query:'04152'},isolated);
+  assert.equal(general.data.status,'general'); assert.equal(general.data.offers[0].id,'fixture-2');
+  assert.equal((await call('POST','vehicle-context',{vehicleId:null,city:'Dammam'},isolated)).status,200);
+  const garage = await call('GET','vehicles',undefined,isolated);
+  assert.equal(garage.data.activeVehicleId,null); assert.equal(garage.data.city,'Dammam'); assert.equal(garage.data.vehicles.length,1);
 });
