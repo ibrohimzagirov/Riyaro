@@ -482,25 +482,37 @@ test('personal orders, store queues and another buyer are isolated', async () =>
 test('seller can propose a new immutable quote; only the exact current version can be accepted', async () => {
   const person = await tradingActor();
   // Cross a decimal ID boundary to catch lexical event sorting (9,10,11 versus 10,11,9).
+  assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name, 'nurtech_autoparts_test');
   const sequence = BigInt((await pool.query('SELECT last_value::text FROM order_events_id_seq')).rows[0].last_value);
-  let boundary = 10n ** BigInt(sequence.toString().length);
-  while (boundary - 2n <= sequence) boundary *= 10n;
+  // Pick an unused small boundary and restore the high-water mark afterward. Multiplying
+  // a persistent sequence by ten on every test run eventually overflows PostgreSQL bigint.
+  let boundary = 10n;
+  while ((await pool.query('SELECT 1 FROM order_events WHERE id BETWEEN $1::bigint AND $2::bigint LIMIT 1', [(boundary - 1n).toString(), (boundary + 1n).toString()])).rowCount) {
+    boundary *= 10n;
+    assert.ok(boundary <= 1_000_000_000_000_000_000n, 'a safe unused decimal boundary is required');
+  }
   await pool.query("SELECT setval('order_events_id_seq',$1::bigint,true)", [(boundary - 2n).toString()]);
-  const order = await placeOrder(person.cookie);
-  const quoted = await orderAction(staff, order.id, 'quote', order.version, { items: quoteItems(order) });
-  assert.equal(quoted.response.status, 200);
-  assert.equal(quoted.payload.order.status, 'awaiting_customer');
-  assert.equal(quoted.payload.order.version, 2);
-  assert.deepEqual(quoted.payload.order.quotes[0], order.quote);
-  assert.equal((await orderAction(person.cookie, order.id, 'accept', 1)).payload.error.code, 'VERSION_CONFLICT');
-  const unauthorizedConfirmation = await orderAction(owner, order.id, 'confirm', 2);
-  assert.equal(unauthorizedConfirmation.payload.error.code, 'CUSTOMER_ACCEPTANCE_REQUIRED');
-  const accepted = await orderAction(person.cookie, order.id, 'accept', 2);
-  assert.equal(accepted.response.status, 200);
-  assert.equal(accepted.payload.order.status, 'confirmed');
-  assert.equal(accepted.payload.order.quote.total, '50.10');
-  assert.deepEqual(accepted.payload.order.history.map((item: {action: string}) => item.action), ['submitted', 'quoted', 'accepted']);
-  assert.equal((await orderAction(person.cookie, order.id, 'cancel', 2, { reason: 'Test' })).payload.error.code, 'CONFIRMED_CANCELLATION_UNAVAILABLE');
+  try {
+    const order = await placeOrder(person.cookie);
+    const quoted = await orderAction(staff, order.id, 'quote', order.version, { items: quoteItems(order) });
+    assert.equal(quoted.response.status, 200);
+    assert.equal(quoted.payload.order.status, 'awaiting_customer');
+    assert.equal(quoted.payload.order.version, 2);
+    assert.deepEqual(quoted.payload.order.quotes[0], order.quote);
+    assert.equal((await orderAction(person.cookie, order.id, 'accept', 1)).payload.error.code, 'VERSION_CONFLICT');
+    const unauthorizedConfirmation = await orderAction(owner, order.id, 'confirm', 2);
+    assert.equal(unauthorizedConfirmation.payload.error.code, 'CUSTOMER_ACCEPTANCE_REQUIRED');
+    const accepted = await orderAction(person.cookie, order.id, 'accept', 2);
+    assert.equal(accepted.response.status, 200);
+    assert.equal(accepted.payload.order.status, 'confirmed');
+    assert.equal(accepted.payload.order.quote.total, '50.10');
+    assert.deepEqual(accepted.payload.order.history.map((item: {action: string}) => item.action), ['submitted', 'quoted', 'accepted']);
+    assert.deepEqual(accepted.payload.order.history.map((item: {id: string}) => BigInt(item.id)), [boundary - 1n, boundary, boundary + 1n]);
+    assert.equal((await orderAction(person.cookie, order.id, 'cancel', 2, { reason: 'Test' })).payload.error.code, 'CONFIRMED_CANCELLATION_UNAVAILABLE');
+  } finally {
+    const current = BigInt((await pool.query('SELECT last_value::text FROM order_events_id_seq')).rows[0].last_value);
+    await pool.query("SELECT setval('order_events_id_seq',$1::bigint,true)", [(current > sequence ? current : sequence).toString()]);
+  }
 });
 
 test('two seller tabs cannot silently replace each other’s quote', async () => {

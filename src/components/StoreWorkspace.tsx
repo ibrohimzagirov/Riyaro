@@ -14,7 +14,7 @@ type ImportRun = { id: string; received: number; changed: number; skipped: numbe
 type Connector = { id: string; type: string; status: string; realCrmConnected: boolean; publicationEnabled: boolean; lastImportAt: string | null; privateOfferCount: number; privateOffers: Offer[]; sampleRecords: unknown[]; recentRuns?: ImportRun[] };
 type Preview = { previewId: string; valid: boolean; total: number; accepted: number; rejected: number; errors: { row: number; field: string; code: string }[]; records: unknown[] };
 type Applied = { status: string; received: number; changed: number; skipped: number };
-type Props = { user: User | null; locale: Locale; chooseOwner: () => void; money: (n: string) => string; date: (d: string) => string; openRequests: () => void; initialTab?: 'profile' | 'integration' };
+type Props = { user: User | null; locale: Locale; chooseOwner: () => void; money: (n: string) => string; date: (d: string) => string; openRequests: () => void; initialTab?: 'profile' | 'integration'; embedded?: boolean; previewResetKey?: number; onImportChange?: () => void };
 
 const copy = {
   en: {
@@ -88,6 +88,16 @@ const copy = {
   },
 } as const;
 
+export function importFieldLabel(locale: Locale, field: string): string {
+  const fields = copy[locale].fields;
+  return fields[field as keyof typeof fields] ?? translate(locale, 'field');
+}
+export function importCorrection(locale: Locale, code: string): string {
+  if (code === 'STOCK_QUANTITY_MISMATCH') return copy[locale].fixesStock;
+  const known = ['RECORD_LIMIT', 'INVALID_RECORD', 'INVALID_TEXT', 'UNTRUSTED_OWNERSHIP', 'UNSUPPORTED_SCHEMA', 'INVALID_REVISION', 'DUPLICATE_EVENT', 'INVALID_NAME', 'INVALID_CATEGORY', 'INVALID_PRICE', 'UNSUPPORTED_CURRENCY', 'INVALID_TAX', 'INVALID_STOCK', 'INVALID_QUANTITY', 'INVALID_DATE', 'UNSUPPORTED_OPERATION'];
+  return translate(locale, known.includes(code) ? code : 'INVALID_RECORD');
+}
+
 function Mark() { return <span className="brand-mark" aria-hidden="true"><span /><span /><span /></span>; }
 function object(value: unknown): Record<string, unknown> { return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}; }
 function sourceField(record: unknown, field: string): unknown { return field.split('.').reduce<unknown>((value, key) => object(value)[key], record); }
@@ -99,7 +109,7 @@ function safeText(value: unknown): string | null {
   return null;
 }
 
-export default function StoreWorkspace({ user, locale, chooseOwner, money, date, openRequests, initialTab = 'profile' }: Props) {
+export default function StoreWorkspace({ user, locale, chooseOwner, money, date, openRequests, initialTab = 'profile', embedded = false, previewResetKey = 0, onImportChange }: Props) {
   const t = (key: string) => translate(locale, key);
   const c = copy[locale];
   const [tab, setTab] = useState<'profile' | 'integration'>(initialTab);
@@ -125,15 +135,16 @@ export default function StoreWorkspace({ user, locale, chooseOwner, money, date,
   }, [source]);
   useEffect(() => {
     let active = true;
-    setDraft(null); setConnector(null); setError(''); setSuccess(''); setPreview(null); setSource(''); setFieldErrors([]); setStep(1); setApplied(null); setTechnicalOpen(false); setEditing(false); editedRows.current.clear();
+    setDraft(null); setConnector(null); setError(''); setSuccess(''); setPreview(null); setSource(''); setFieldErrors([]); setStep(1); setApplied(null); setTechnicalOpen(false); setEditing(previewResetKey > 0); editedRows.current.clear();
     if (!canView) return;
     setLoading(true);
     const tasks: Promise<unknown>[] = [api<{ store: StoreDraft }>('store').then(r => { if (active) setDraft(r.store); })];
     if (isOwner) tasks.push(api<{ connector: Connector }>('connector').then(r => { if (active) { setConnector(r.connector); setSource(JSON.stringify(r.connector.sampleRecords, null, 2)); } }));
     Promise.all(tasks).catch(e => { if (active) setError(e instanceof ApiError ? e.code : 'connectionError'); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [user?.id, canView, isOwner]);
-  useEffect(() => { if (step > 1 && tab === 'integration') stepHeading.current?.focus(); }, [step, tab]);
+  }, [user?.id, user?.organizationId, canView, isOwner, previewResetKey]);
+  useEffect(() => { setTab(initialTab); }, [initialTab]);
+  useEffect(() => { if ((step > 1 || previewResetKey > 0) && tab === 'integration' && !loading) stepHeading.current?.focus(); }, [step, tab, loading, previewResetKey]);
 
   const save = async (e: FormEvent) => {
     e.preventDefault(); if (!draft || !isOwner || busy) return;
@@ -150,7 +161,7 @@ export default function StoreWorkspace({ user, locale, chooseOwner, money, date,
       let records: unknown;
       try { records = JSON.parse(source); } catch { setTechnicalOpen(true); throw new ApiError('invalidJson'); }
       const result = await api<Preview>('connector/preview', 'POST', { records });
-      setPreview(result); setStep(2); setTechnicalOpen(false);
+      setPreview(result); setStep(2); setTechnicalOpen(false); onImportChange?.();
     } catch (e) { setError(e instanceof ApiError ? e.code : 'connectionError'); }
     finally { setBusy(''); }
   };
@@ -160,15 +171,15 @@ export default function StoreWorkspace({ user, locale, chooseOwner, money, date,
     try {
       const result = await api<Applied>('connector/apply', 'POST', { previewId: preview.previewId });
       setApplied(result); editedRows.current.clear(); setSuccess(result.status === 'already_applied' ? 'importRepeated' : 'importSaved');
-      const refreshed = await api<{ connector: Connector }>('connector'); setConnector(refreshed.connector);
+      const refreshed = await api<{ connector: Connector }>('connector'); setConnector(refreshed.connector); onImportChange?.();
     } catch (e) { setError(e instanceof ApiError ? e.code : 'connectionError'); }
     finally { setBusy(''); }
   };
   const number = (value: number) => formatNumber(value, locale);
   const ForwardIcon = locale === 'ar' ? ArrowLeft : ArrowRight;
   const BackIcon = locale === 'ar' ? ArrowRight : ArrowLeft;
-  const fieldLabel = (field: string) => c.fields[field as keyof typeof c.fields] ?? t('field');
-  const correction = (code: string) => code === 'STOCK_QUANTITY_MISMATCH' ? c.fixesStock : t(code);
+  const fieldLabel = (field: string) => importFieldLabel(locale, field);
+  const correction = (code: string) => importCorrection(locale, code);
   const edit = () => { setStep(1); setEditing(true); setTechnicalOpen(false); setError(''); };
   const digits = (value: string) => value.replace(/[٠-٩]/g, char => String(char.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, char => String(char.charCodeAt(0) - 0x6f0)).replace(/٫/g, '.');
   const changeRecord = (index: number, fields: Record<string, unknown>) => {
@@ -220,9 +231,9 @@ export default function StoreWorkspace({ user, locale, chooseOwner, money, date,
 
   if (!canView) return <section className="store-intro content-width"><div className="store-intro-copy"><span className="eyebrow dark"><Store size={16} />{t('forStores')}</span><h1>{t('storeIntro').split('\n').map((s, i) => <span key={i}>{s}</span>)}</h1><p>{t('storeIntroText')}</p><button className="primary-button" onClick={chooseOwner}><Store size={18} />{t('chooseOwner')}</button><span className="intro-demo"><LockKeyhole size={14} />{t('privateHint')}</span></div><div className="onboarding-steps">{[1, 2, 3].map(n => <div key={n}><span className="step-number">0{n}</span><div><h3>{t(['', 'stepOne', 'stepTwo', 'stepThree'][n])}</h3><p>{t(['', 'stepOneText', 'stepTwoText', 'stepThreeText'][n])}</p></div></div>)}</div></section>;
 
-  return <section className="workspace content-width">
-    <div className="section-heading"><div><div className="eyebrow dark">{t(user!.role)}</div><h1>{t('workspace')}</h1><p>{t('workspaceText')}</p></div><span className="private-badge"><LockKeyhole size={14} />{t('privateDraft')}</span></div>
-    <div className="workspace-tabs"><button onClick={openRequests}><FileText size={18} />{t('incomingRequests')}</button><button className={tab === 'profile' ? 'selected' : ''} onClick={() => { setTab('profile'); setError(''); setSuccess(''); }}><Store size={18} />{t('storeProfile')}</button>{isOwner && <button className={tab === 'integration' ? 'selected' : ''} onClick={() => { setTab('integration'); setError(''); setSuccess(''); }}><Link2 size={18} />{t('integration')}</button>}</div>
+  return <section className={embedded ? "workspace store-embedded" : "workspace content-width"}>
+    {!embedded && <><div className="section-heading"><div><div className="eyebrow dark">{t(user!.role)}</div><h1>{t('workspace')}</h1><p>{t('workspaceText')}</p></div><span className="private-badge"><LockKeyhole size={14} />{t('privateDraft')}</span></div>
+    <div className="workspace-tabs"><button onClick={openRequests}><FileText size={18} />{t('incomingRequests')}</button><button className={tab === 'profile' ? 'selected' : ''} onClick={() => { setTab('profile'); setError(''); setSuccess(''); }}><Store size={18} />{t('storeProfile')}</button>{isOwner && <button className={tab === 'integration' ? 'selected' : ''} onClick={() => { setTab('integration'); setError(''); setSuccess(''); }}><Link2 size={18} />{t('integration')}</button>}</div></>}
     {loading && <div className="loading-state"><span className="spinner" />{t('loading')}</div>}
     {error && <div className="error-box" role="alert">{t(error)}</div>}
     {success && <div className="success-box" role="status"><CheckCircle2 size={18} />{t(success)}</div>}
@@ -240,6 +251,7 @@ export default function StoreWorkspace({ user, locale, chooseOwner, money, date,
             {recordTable(false)}
           </>}
           {step === 2 && preview && <>
+            <p className="seller-import-id">{c.batch}: <bdi dir="ltr">{preview.previewId}</bdi></p>
             <div className={`import-check-summary ${preview.valid ? 'valid' : 'invalid'}`} role="status">{preview.valid ? <CheckCircle2 size={25} /> : <CircleHelp size={25} />}<div><h3>{preview.valid ? c.readyTitle : c.invalidTitle}</h3><p>{preview.valid ? c.readyText : c.invalidText}</p></div></div>
             <div className="import-counts"><div><b>{number(preview.accepted)}</b><span>{t('validRows')}</span></div><div><b>{number(preview.rejected)}</b><span>{t('invalidRows')}</span></div></div>
             {recordTable(true)}

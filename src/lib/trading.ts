@@ -1,10 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { pool } from './db';
 import {getVehicleSnapshot,getFitmentEvidence} from './vehicles';
 import type {VehicleSnapshot,FitmentResult} from './vehicle-types';
 import type { DemoUser } from './server';
 import { fixtureComparison, type ComparisonIdentity } from './catalog-comparison';
+import { historyPage, historyTimestamp } from './history-pagination';
 
 type Texts = { ar: string; en: string; ru: string };
 export type CartItem = {
@@ -85,6 +86,20 @@ function sameOffer(a: CartItem, b: Omit<CartItem, 'lineId' | 'vehicle' | 'fitmen
     && a.city === b.city && JSON.stringify(a.storeName) === JSON.stringify(b.storeName)
     && sameComparison(a.comparisonIdentity,b.comparisonIdentity);
 }
+function publicOfferReview(input: unknown) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TradingError('INVALID_INPUT',422);
+  const value = input as Record<string,unknown>;
+  if (['id','partNumber','brand','category','price','currency','stockStatus'].some(key => typeof value[key] !== 'string') || typeof value.vatIncluded !== 'boolean' || !(value.quantity === null || Number.isInteger(value.quantity))) throw new TradingError('INVALID_INPUT',422);
+  const identity = value.comparisonIdentity as ComparisonIdentity | null;
+  if (identity !== null && (!identity || typeof identity !== 'object')) throw new TradingError('INVALID_INPUT',422);
+  return {id:value.id,partNumber:value.partNumber,brand:value.brand,category:value.category,price:value.price,currency:value.currency,vatIncluded:value.vatIncluded,stockStatus:value.stockStatus,quantity:value.quantity,
+    comparisonIdentity:identity ? {condition:identity.condition,saleUnit:identity.saleUnit,packQuantity:identity.packQuantity,variant:identity.variant} : null};
+}
+function changedOfferSnapshot(previous: CartItem, fresh: Awaited<ReturnType<typeof offer>>): CartItem {
+  return { ...previous, ...fresh, fitment: previous.vehicle
+    ? {status:'needs_check',evidence:[],reason:'OFFER_CHANGED_RECHECK_REQUIRED'} : generalContext().fitment,
+    availabilityAcknowledged: previous.availabilityAcknowledged && previous.stockStatus === fresh.stockStatus };
+}
 async function checkedVehicleFitment(client:PoolClient,user:DemoUser,vehicleId:unknown,vehicleVersion:unknown,offerId:string) {
   if(typeof vehicleId!=='string'||!vehicleId) throw new TradingError('VEHICLE_REQUIRED',422);
   const vehicle=await getVehicleSnapshot(client,user.id,vehicleId,vehicleVersion);
@@ -152,22 +167,47 @@ export async function tradingRoute(request: Request, path: string[], deps: Depen
     // READ COMMITTED plus row locks serializes cart and order commands. No stock reservation is made.
     const user = await deps.currentUser(request, client, true);
     if (!user) throw new TradingError('AUTH_REQUIRED', 401);
-    const result = await dispatch(client, request.method, path, input, user, new URL(request.url).searchParams.get('view'));
+    const result = await dispatch(client, request.method, path, input, user, new URL(request.url).searchParams);
     await client.query('COMMIT');
     return result;
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
 }
-async function dispatch(client: PoolClient, method: string, path: string[], input: Record<string, unknown>, user: DemoUser, view: string | null): Promise<unknown> {
+async function dispatch(client: PoolClient, method: string, path: string[], input: Record<string, unknown>, user: DemoUser, params: URLSearchParams): Promise<unknown> {
+  const view = params.get('view');
   if (path[0] === 'cart') {
     const currentVersion = await cartLock(client, user);
     if (method === 'GET' && path.length === 1) return { cart: await cart(client, user.id) };
+    let addAction: { key: string; hash: string } | null = null;
+    if (method === 'POST' && path.length === 2 && path[1] === 'items' && input.idempotencyKey !== undefined) {
+      onlyKeys(input, ['offerId','quantity','expectedVersion','availabilityAcknowledged','vehicleId','vehicleVersion','idempotencyKey','reviewedOffer']);
+      if (typeof input.idempotencyKey !== 'string' || !/^[a-zA-Z0-9_-]{8,80}$/.test(input.idempotencyKey)) throw new TradingError('INVALID_IDEMPOTENCY_KEY',422);
+      const hash = createHash('sha256').update(JSON.stringify({offerId:input.offerId,quantity:input.quantity,vehicleId:input.vehicleId ?? null,vehicleVersion:input.vehicleVersion ?? null,availabilityAcknowledged:input.availabilityAcknowledged === true,reviewedOffer:input.reviewedOffer === undefined ? null : publicOfferReview(input.reviewedOffer)})).digest('hex');
+      const prior = (await client.query('SELECT payload_hash FROM cart_add_requests WHERE buyer_id=$1 AND idempotency_key=$2',[user.id,input.idempotencyKey])).rows[0];
+      if (prior) {
+        if (prior.payload_hash !== hash) throw new TradingError('IDEMPOTENCY_CONFLICT',409);
+        return {cart:await cart(client,user.id),replayed:true};
+      }
+      addAction = {key:input.idempotencyKey,hash};
+    }
     version(input.expectedVersion, currentVersion);
     if (method === 'POST' && path[1] === 'refresh' && path.length === 2) {
-      onlyKeys(input, ['expectedVersion', 'availabilityAcknowledged']);
+      onlyKeys(input, ['expectedVersion', 'availabilityAcknowledged', 'reviewedOffers']);
       const items = await cartItems(client, user.id);
+      const reviewed = input.reviewedOffers;
+      if (reviewed !== undefined && (!Array.isArray(reviewed) || reviewed.length !== items.length || reviewed.some(item => !item || typeof item !== 'object' || typeof item.lineId !== 'string') || new Set(reviewed.map(item => item.lineId)).size !== items.length)) throw new TradingError('INVALID_INPUT', 422);
+      const prepared = []; const changes = [];
       for (const item of items) {
         const fresh = await offer(client, item.offerId);
+        if (Array.isArray(reviewed)) {
+          const accepted = reviewed.find(value => value.lineId === item.lineId);
+          if (!accepted || accepted.offerId !== item.offerId) throw new TradingError('INVALID_INPUT', 422);
+          if (!sameOffer(accepted, fresh)) changes.push({ lineId:item.lineId, offerId:item.offerId, previous:item, current:changedOfferSnapshot(item,fresh) });
+        }
+        prepared.push({item,fresh});
+      }
+      if (changes.length) throw new TradingError('CART_OFFERS_CHANGED', 409, { changes });
+      for (const {item,fresh} of prepared) {
         const acknowledged = input.availabilityAcknowledged === true || (item.availabilityAcknowledged && fresh.stockStatus === item.stockStatus);
         available(fresh, combinedQuantity(items,item.offerId), acknowledged);
         const context = await checkedItemContext(client, user, item);
@@ -177,7 +217,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
       return { cart: await cart(client, user.id) };
     }
     if (path[1] === 'items' && ((method === 'POST' && path.length === 2) || (['PATCH', 'DELETE'].includes(method) && path.length === 3))) {
-      onlyKeys(input, method === 'DELETE' ? ['expectedVersion'] : method === 'POST' ? ['offerId','quantity','expectedVersion','availabilityAcknowledged','vehicleId','vehicleVersion'] : ['quantity','expectedVersion','availabilityAcknowledged']);
+      onlyKeys(input, method === 'DELETE' ? ['expectedVersion'] : method === 'POST' ? ['offerId','quantity','expectedVersion','availabilityAcknowledged','vehicleId','vehicleVersion','idempotencyKey','reviewedOffer'] : ['quantity','expectedVersion','availabilityAcknowledged']);
       const id = method === 'POST' ? input.offerId : path[2];
       if (typeof id !== 'string' || !id || id.length > 100) throw new TradingError('INVALID_OFFER', 422);
       const priorRow = method === 'POST'
@@ -190,6 +230,14 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
         const offerId=method==='POST'?id:prior!.offerId;
         const amount=quantity(quantity(input.quantity)+(method==='POST'?prior?.quantity??0:0));
         const fresh=await offer(client,offerId);
+        if (prior && !sameOffer(prior,fresh)) throw new TradingError('CART_OFFERS_CHANGED',409,{changes:[{lineId:prior.lineId,offerId,previous:prior,current:changedOfferSnapshot(prior,fresh)}]});
+        if (method === 'POST' && input.reviewedOffer !== undefined) {
+          const reviewed = publicOfferReview(input.reviewedOffer);
+          // offer() already holds a share lock, so category and all terms stay consistent here.
+          const category = (await client.query('SELECT category FROM offers WHERE id=$1',[offerId])).rows[0].category;
+          const current = publicOfferReview({id:offerId,...fresh,category,currency:'SAR',quantity:fresh.availableQuantity});
+          if (JSON.stringify(reviewed) !== JSON.stringify(current)) throw new TradingError('OFFER_CHANGED',409,{offerId,current});
+        }
         const acknowledged=input.availabilityAcknowledged===true||(prior?.availabilityAcknowledged===true&&prior.stockStatus===fresh.stockStatus);
         const siblings=await cartItems(client,user.id);
         available(fresh,amount+combinedQuantity(siblings.filter(item=>item.lineId!==prior?.lineId),offerId),acknowledged);
@@ -201,7 +249,8 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
         await client.query('INSERT INTO cart_items(buyer_id,offer_id,line_id,snapshot) VALUES($1,$2,$3,$4) ON CONFLICT(buyer_id,line_id) DO UPDATE SET snapshot=EXCLUDED.snapshot',[user.id,offerId,lineId,{...fresh,...context,lineId,quantity:amount,availabilityAcknowledged:acknowledged}]);
       }
       await bumpCart(client,user.id);
-      return {cart:await cart(client,user.id)};
+      if (addAction) await client.query('INSERT INTO cart_add_requests(buyer_id,idempotency_key,payload_hash) VALUES($1,$2,$3)',[user.id,addAction.key,addAction.hash]);
+      return {cart:await cart(client,user.id),...(addAction ? {replayed:false} : {})};
     }
     throw new TradingError('NOT_FOUND', 404);
   }
@@ -211,10 +260,12 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     if (view !== null && view !== 'seller') throw new TradingError('INVALID_INPUT', 422);
     const sellerView = view === 'seller';
     if (sellerView && (!['owner', 'staff'].includes(user.role) || !user.organizationId)) throw new TradingError('FORBIDDEN', 403);
-    const rows = (await client.query(`SELECT * FROM trade_orders WHERE ${sellerView ? 'organization_id' : 'buyer_id'}=$1 ORDER BY created_at DESC,id LIMIT 100 FOR SHARE`, [sellerView ? user.organizationId : user.id])).rows;
+    const page = historyPage(params, `orders:${sellerView ? 'seller:'+user.organizationId : 'buyer:'+user.id}`, () => { throw new TradingError('INVALID_PAGINATION', 422); });
+    const rows = (await client.query(`SELECT *,${historyTimestamp} FROM trade_orders WHERE ${sellerView ? 'organization_id' : 'buyer_id'}=$1
+      AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::text)) ORDER BY created_at DESC,id DESC LIMIT $4 FOR SHARE`, [sellerView ? user.organizationId : user.id,page.at,page.id,page.limit+1])).rows;
     const orders = [];
-    for (const row of rows) orders.push(await orderView(client, row));
-    return { orders };
+    for (const row of rows.slice(0,page.limit)) orders.push(await orderView(client, row));
+    return { orders, nextCursor: page.next(rows) };
   }
   if (path.length === 1 && method === 'POST') {
     buyer(user); onlyKeys(input, ['idempotencyKey', 'cartVersion']);

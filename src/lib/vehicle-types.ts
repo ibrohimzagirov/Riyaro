@@ -5,7 +5,7 @@ export type VehicleResolution = {
   status: 'resolved' | 'ambiguous' | 'unsupported' | 'unavailable';
   sourceId: string; sourceName: string; dataVersion: string; checkedAt: string;
   configurationId: string | null; details: VehicleDetails;
-  fieldSources: Partial<Record<keyof VehicleDetails, 'demo_source' | 'manual'>>;
+  fieldSources: Partial<Record<keyof VehicleDetails, 'demo_source' | 'manual' | 'manual_unknown'>>;
   demo: true; reason: string;
 };
 /** Private: only the owner and explicit request/order recipients may receive this shape. */

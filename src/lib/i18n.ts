@@ -75,7 +75,7 @@ const ru: Record<TranslationKey, string> = {
 };
 export const dictionaries: Record<Locale, Record<TranslationKey, string>> = { ar, en, ru };
 export function translate(locale: Locale, key: string): string { return extra[locale][key] ?? dictionaries[locale][key as TranslationKey] ?? extra[locale][key.toLowerCase()] ?? dictionaries[locale][key.toLowerCase() as TranslationKey] ?? (/^[A-Z][A-Z_]+$/.test(key) ? dictionaries[locale].server_error : key); }
-export function normalizeSearch(value: string) { return value.replace(/[٠-٩]/g, c => String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0)-0x6f0)).toLocaleLowerCase().trim(); }
+export {normalizeSearch} from './search';
 
 const extra: Record<Locale, Record<string,string>> = {
   en: {

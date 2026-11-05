@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { pool } from './db';
 import { fixtureComparison } from './catalog-comparison';
+import { matchesPartSearch } from './search';
+import { historyPage, historyTimestamp } from './history-pagination';
 import type { DemoUser } from './server';
 import { demoFitmentMap, demoVehicleScenarios, resolveDemoVin, vehicleProvider } from './vin-provider';
 import type { FitmentEvidence, FitmentRequest, FitmentRequestEvent, FitmentResult, OfferBinding, Vehicle, VehicleDetails, VehicleResolution, VehicleSnapshot } from './vehicle-types';
@@ -54,16 +56,30 @@ export async function getVehicleSnapshot(client: PoolClient, userId: string, veh
   checkVersion(expectedVersion, row.version);
   return snapshot(vehicleView(row));
 }
-function withManual(resolution: VehicleResolution, input: unknown): VehicleResolution {
-  if (input === undefined) return resolution;
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new VehicleError('INVALID_VEHICLE_DETAILS', 422);
-  const raw = input as Record<string, unknown>;
-  keys(raw, ['make', 'model', 'year', 'engine', 'body', 'transmission', 'trim']);
-  const details = { ...resolution.details };
-  const fieldSources = { ...resolution.fieldSources };
+const detailFields = ['make', 'model', 'year', 'engine', 'body', 'transmission', 'trim'] as const;
+function withManual(source: VehicleResolution, input: unknown, sourceFields?: unknown, previous?: VehicleResolution): VehicleResolution {
+  if (input !== undefined && (!input || typeof input !== 'object' || Array.isArray(input))) throw new VehicleError('INVALID_VEHICLE_DETAILS', 422);
+  const supplied = (input ?? {}) as Record<string, unknown>;
+  keys(supplied, [...detailFields]);
+  if (sourceFields !== undefined && (!Array.isArray(sourceFields) || sourceFields.length > detailFields.length || sourceFields.some(field => !detailFields.includes(field)))) throw new VehicleError('INVALID_VEHICLE_DETAILS', 422);
+  const restored = new Set((sourceFields ?? []) as (keyof VehicleDetails)[]);
+  if (Object.keys(supplied).some(field => restored.has(field as keyof VehicleDetails))) throw new VehicleError('INVALID_VEHICLE_DETAILS', 422);
+  const raw: Record<string, unknown> = {};
+  // Preserve independent overrides on partial updates, including an explicit unknown value.
+  if (previous) for (const field of detailFields) {
+    if (restored.has(field)) continue;
+    if (previous.fieldSources[field] === 'manual') raw[field] = previous.details[field] ?? null;
+    if (previous.fieldSources[field] === 'manual_unknown') raw[field] = null;
+  }
+  Object.assign(raw, supplied);
+  const details = { ...source.details };
+  const fieldSources = { ...source.fieldSources };
   let changed = false;
   for (const [key, value] of Object.entries(raw)) {
     const field = key as keyof VehicleDetails;
+    if (value === null) {
+      delete details[field]; fieldSources[field] = 'manual_unknown'; changed = true; continue;
+    }
     if (field === 'year') {
       if (!Number.isInteger(value) || (value as number) < 1886 || (value as number) > new Date().getUTCFullYear() + 2) throw new VehicleError('INVALID_VEHICLE_DETAILS', 422);
       if (details.year !== value) changed = true;
@@ -75,8 +91,8 @@ function withManual(resolution: VehicleResolution, input: unknown): VehicleResol
     }
     fieldSources[field] = 'manual';
   }
-  return { ...resolution, details, fieldSources,
-    ...(changed && resolution.status === 'resolved' ? { status: 'ambiguous' as const, configurationId: null, reason: 'MANUAL_DETAILS_REQUIRE_VERIFICATION' } : {}) };
+  return { ...source, details, fieldSources,
+    ...(changed && source.status === 'resolved' ? { status: 'ambiguous' as const, configurationId: null, reason: 'MANUAL_DETAILS_REQUIRE_VERIFICATION' } : {}) };
 }
 async function garageLock(client: PoolClient, userId: string) {
   await client.query('INSERT INTO vehicle_contexts(owner_id) VALUES($1) ON CONFLICT DO NOTHING', [userId]);
@@ -133,16 +149,18 @@ export async function getFitmentEvidence(client: PoolClient, userId: string, veh
   const requestIds = (await client.query(`SELECT id FROM fitment_requests
     WHERE buyer_id=$1 AND vehicle_id=$2 AND vehicle_version=$3 AND organization_id=$4
     ORDER BY id FOR SHARE`, [userId, owned.id, owned.version, current.organizationId])).rows.map(row => row.id as string);
-  const replies = requestIds.length ? (await client.query(`SELECT e.evidence,e.decision,e.offer_binding,e.valid_until FROM fitment_requests r
+  const replies = requestIds.length ? (await client.query(`SELECT e.evidence,e.decision,e.offer_binding,e.valid_until,r.linked_order_id FROM fitment_requests r
     JOIN fitment_request_events e ON e.request_id=r.id AND e.version=r.version
     WHERE r.id=ANY($1::text[]) AND (r.offer_id=$2 OR e.offer_binding->>'offerId'=$2)
     AND e.decision<>'submitted'`, [requestIds, offerId])).rows : [];
   let unresolved = false;
   for (const reply of replies) {
-    if (reply.decision !== 'confirmed' || !reply.valid_until || new Date(reply.valid_until).getTime() <= Date.now()) { unresolved = true; continue; }
     const item = reply.evidence as FitmentEvidence | null;
-    if (!item || !sameBinding(item.offer, current)) { unresolved = true; continue; }
-    evidence.push(item);
+    const valid = reply.decision === 'confirmed' && reply.valid_until && new Date(reply.valid_until).getTime() > Date.now() && item && sameBinding(item.offer, current);
+    // Converted requests are immutable history after their exact approval expires or becomes stale.
+    // Still-live converted approvals remain useful; active withdrawals/conflicts must keep blocking.
+    if (!valid) { if (!reply.linked_order_id) unresolved = true; continue; }
+    evidence.push(item!);
   }
   const positive = evidence.some(e => e.verdict === 'compatible');
   const negative = evidence.some(e => e.verdict === 'incompatible');
@@ -188,8 +206,7 @@ async function searchOffers(client: PoolClient, input: Record<string, unknown>, 
     AND ($2='' OR f.category=$2) AND ($3='' OR f.brand=$3) AND ($4=false OR f.stock_status='in_stock') ORDER BY f.id FOR SHARE OF f,o`, [city, category, brand, input.stockOnly === true])).rows;
   const offers = []; const unknownOffers = [];
   for (const row of candidates) {
-    const haystack = [row.partNumber, row.brand, ...Object.values(row.name)].join(' ').toLocaleLowerCase();
-    if (query && !haystack.includes(query.toLocaleLowerCase())) continue;
+    if (!matchesPartSearch(row, query)) continue;
     const fitment: FitmentResult = vehicle ? await getFitmentEvidence(client, user!.id, vehicle, row.id) : { status: 'not_checked', evidence: [], reason: 'NO_VEHICLE_SELECTED' };
     const item = { ...offerView(row), fitment };
     if (!vehicle || fitment.status === 'source_confirmed' || fitment.status === 'seller_confirmed') offers.push(item);
@@ -219,14 +236,15 @@ export async function vehicleRoute(request: Request, path: string[], deps: Depen
     else {
       if (!user) throw new VehicleError('AUTH_REQUIRED', 401);
       buyer(user);
-      result = await dispatch(client, request.method, path, input, user, new URL(request.url).searchParams.get('context'));
+      result = await dispatch(client, request.method, path, input, user, new URL(request.url).searchParams);
     }
     await client.query('COMMIT');
     return result;
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
 }
-async function dispatch(client: PoolClient, method: string, path: string[], input: Record<string, unknown>, user: DemoUser, context: string | null): Promise<unknown> {
+async function dispatch(client: PoolClient, method: string, path: string[], input: Record<string, unknown>, user: DemoUser, params: URLSearchParams): Promise<unknown> {
+  const context = params.get('context');
   if (path[0] === 'vehicles') {
     if (path.length === 2 && path[1] === 'resolve' && method === 'POST') {
       keys(input, ['vin']); return { resolution: resolveDemoVin(normalizeVin(input.vin).normalized) };
@@ -258,13 +276,13 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
         await client.query('UPDATE vehicle_contexts SET vehicle_id=NULL,updated_at=now() WHERE owner_id=$1 AND vehicle_id=$2', [user.id, row.id]);
         return { deleted: true };
       }
-      keys(input, ['expectedVersion', 'nickname', 'vin', 'manualDetails']);
+      keys(input, ['expectedVersion', 'nickname', 'vin', 'manualDetails', 'sourceFields']);
       if (Object.keys(input).length === 1) throw new VehicleError('INVALID_INPUT', 422);
       const vin = input.vin === undefined ? { original: row.vin_original, normalized: row.vin_normalized } : normalizeVin(input.vin);
       const duplicate = (await client.query('SELECT id FROM vehicles WHERE owner_id=$1 AND vin_normalized=$2 AND deleted_at IS NULL AND id<>$3', [user.id, vin.normalized, row.id])).rows[0];
       if (duplicate) throw new VehicleError('VEHICLE_EXISTS', 409, { vehicleId: duplicate.id });
       const nickname = input.nickname === undefined ? row.nickname : text(input.nickname, 80, 'INVALID_NICKNAME', true)!;
-      const resolution = withManual(input.vin !== undefined ? resolveDemoVin(vin.normalized) : row.resolution, input.manualDetails);
+      const resolution = withManual(resolveDemoVin(vin.normalized), input.manualDetails, input.sourceFields, vin.normalized === row.vin_normalized ? row.resolution : undefined);
       const updated = (await client.query(`UPDATE vehicles SET vin_original=$1,vin_normalized=$2,nickname=$3,details=$4,resolution=$5,version=version+1,updated_at=now() WHERE id=$6 RETURNING *`, [vin.original, vin.normalized, nickname, resolution.details, resolution, row.id])).rows[0];
       return { vehicle: vehicleView(updated) };
     }
@@ -288,11 +306,13 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     if (context !== null && context !== 'buyer' && context !== 'seller') throw new VehicleError('INVALID_INPUT', 422);
     const seller = context === 'seller';
     if (seller && (!['owner', 'staff'].includes(user.role) || !user.organizationId)) throw new VehicleError('FORBIDDEN', 403);
-    const rows = (await client.query(`SELECT * FROM fitment_requests WHERE ${seller ? 'organization_id' : 'buyer_id'}=$1 ORDER BY created_at DESC,id LIMIT 100 FOR SHARE`, [seller ? user.organizationId : user.id])).rows;
+    const page = historyPage(params, `fitment:${seller ? 'seller:'+user.organizationId : 'buyer:'+user.id}`, () => { throw new VehicleError('INVALID_PAGINATION', 422); });
+    const rows = (await client.query(`SELECT *,${historyTimestamp} FROM fitment_requests WHERE ${seller ? 'organization_id' : 'buyer_id'}=$1
+      AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::text)) ORDER BY created_at DESC,id DESC LIMIT $4 FOR SHARE`, [seller ? user.organizationId : user.id,page.at,page.id,page.limit+1])).rows;
     const requests = [];
-    for (const row of rows) requests.push(await requestView(client, row));
+    for (const row of rows.slice(0,page.limit)) requests.push(await requestView(client, row));
     const sellerOffers = seller ? (await client.query(offerSelect + ' WHERE f.organization_id=$1 AND f.published=true AND f.is_fixture=true AND o.restricted=false AND o.public_listing=true ORDER BY f.id', [user.organizationId])).rows.map(offerView).filter(row => row.comparisonIdentity !== null) : [];
-    return { requests, sellerOffers };
+    return { requests, sellerOffers, nextCursor: page.next(rows) };
   }
   if (path.length === 2 && method === 'POST') {
     keys(input, ['vehicleId', 'vehicleVersion', 'city', 'organizationId', 'offerId', 'query', 'category', 'message', 'idempotencyKey']);
@@ -325,7 +345,14 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     await addEvent(client, id, 1, 'submitted', user, canonical.message, selected, null);
     return { request: await requestView(client, row), replayed: false };
   }
-  if (path.length === 3 && method === 'GET') return { request: await requestView(client, await readRequest(client, path[2], user)) };
+  if (path.length === 3 && method === 'GET') {
+    if (context !== null && context !== 'buyer' && context !== 'seller') throw new VehicleError('INVALID_INPUT', 422);
+    const row = await readRequest(client, path[2], user);
+    const seller = context === 'seller' || context === null && ['owner','staff'].includes(user.role);
+    if (seller ? row.organization_id !== user.organizationId || !['owner','staff'].includes(user.role) : row.buyer_id !== user.id) throw new VehicleError('FITMENT_REQUEST_NOT_FOUND', 404);
+    const sellerOffers = seller ? (await client.query(offerSelect + ' WHERE f.organization_id=$1 AND f.published=true AND f.is_fixture=true AND o.restricted=false AND o.public_listing=true ORDER BY f.id', [user.organizationId])).rows.map(offerView).filter(offer => offer.comparisonIdentity !== null) : [];
+    return { request: await requestView(client, row), sellerOffers };
+  }
   if (path.length === 4 && path[3] === 'details' && method === 'POST') {
     keys(input, ['expectedVersion', 'message']);
     const row = await readRequest(client, path[2], user, true);

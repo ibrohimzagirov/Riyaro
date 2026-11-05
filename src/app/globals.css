@@ -953,3 +953,38 @@ bdi, .trade-money { font-variant-numeric: tabular-nums; }
 .demo-profile-details>p {font-size:14px;color:var(--muted);line-height:1.6;}
 .account-button span {max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 @media(max-width:600px){.workspace-scope-bar{align-items:flex-start;gap:10px;}.workspace-scope-actions{justify-content:flex-end;max-width:52%;}.workspace-scope-actions button{font-size:12px;padding:8px;min-height:44px;white-space:normal;}.workspace-scope-bar strong{font-size:14px;}.organization-search-notice button{width:100%;}.workspace-scope-bar small{font-size:12px;}}
+
+.guest-continuation{margin-block:18px;padding:20px;border:1px solid var(--line);border-radius:16px;background:#fff;}
+.guest-continuation h2{font-size:20px;margin-bottom:8px}.guest-continuation p{line-height:1.5;margin-block:8px}.guest-continuation>button{margin-inline-end:10px;margin-block:8px}.guest-offer-diff{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-block:14px}.guest-offer-diff>div{display:grid;gap:8px;padding:14px;background:var(--canvas);border:1px solid var(--line);border-radius:10px}@media(max-width:600px){.guest-offer-diff{grid-template-columns:1fr}.guest-continuation>button{width:100%;margin-inline:0}}
+
+/* Audit 3: compact comparison rows without removing purchase conditions. */
+.comparison-heading { padding:14px 16px; gap:12px; }
+.comparison-art { flex-basis:54px; height:54px; }
+.comparison-art .part-svg { width:58px; height:52px; }
+.comparison-part h3 { font-size:18px; }
+.comparison-offer { padding:14px 16px; gap:12px; }
+.comparison-offer .comparison-label { margin-bottom:3px; }
+.comparison-offer .vin-fitment-label { padding:6px 10px; }
+.comparison-offer .vin-fitment-label > div { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; }
+.comparison-offer .vin-fitment-label strong { font-size:14px; }
+.comparison-offer .vin-fitment-label small { margin:0; }
+.comparison-offer .comparison-store > span { margin-top:3px; }
+.comparison-offer .freshness { gap:2px; }
+.comparison-offer .comparison-fulfillment { grid-column:1/-1; display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 8px; order:2; border-top:1px solid var(--line); padding-top:7px; }
+.comparison-offer .comparison-fulfillment > * { margin:0; font-size:14px; }
+.comparison-offer .comparison-fulfillment strong::after { content:' ·'; }
+@media(min-width:1200px) { .comparison-offer { grid-template-columns:minmax(130px,1.35fr) minmax(110px,1fr) minmax(105px,1fr) minmax(115px,1fr) minmax(130px,1.15fr); } }
+@media(max-width:700px) {
+ .header-actions { gap:8px; } .language-switch { gap:6px; } .language-switch button { min-width:28px; min-height:44px; }
+ .comparison-offer { gap:10px 12px; padding:12px; }
+ .comparison-offer .comparison-store { grid-column:1; }
+ .comparison-offer .comparison-price { grid-column:2; grid-row:auto; }
+ .comparison-offer .comparison-stock { grid-column:1; }
+ .comparison-offer .comparison-freshness { grid-column:2; padding:0; border:0; }
+ .comparison-offer .comparison-actions { grid-column:1/-1; gap:10px; }
+ .comparison-offer .comparison-fulfillment { order:0; }
+ .comparison-offer .vin-fitment-label > div { display:block; }
+ .comparison-offer .price bdi { font-size:24px; }
+ .comparison-offer .comparison-store strong,.comparison-offer .stock-line { font-size:14px; }
+ .comparison-offer .comparison-label,.comparison-offer .tax-label,.comparison-offer .freshness { font-size:14px; }
+}

@@ -122,7 +122,7 @@ test('manual corrections keep provenance and invalidate automatic configuration 
   const corrected = await add(vins[0], 'Manual correction', manualOwner, { engine: 'Different engine' });
   assert.equal(corrected.resolution.status, 'ambiguous'); assert.equal(corrected.resolution.configurationId, null);
   assert.equal(corrected.resolution.fieldSources.engine, 'manual'); assert.equal(corrected.details.engine, 'Different engine');
-  const reread = await call('PATCH', `vehicles/${corrected.id}`, { expectedVersion: 1, vin: corrected.vin, manualDetails: {} }, manualOwner);
+  const reread = await call('PATCH', `vehicles/${corrected.id}`, { expectedVersion: 1, vin: corrected.vin, sourceFields: ['engine'] }, manualOwner);
   assert.equal(reread.status, 200); assert.equal(reread.data.vehicle.resolution.status, 'resolved');
   assert.equal(reread.data.vehicle.details.engine, 'Synthetic engine A');
   const unresolved = await add(vins[5], 'Manually described', buyer, { make: 'Toyota', model: 'Unknown model' });

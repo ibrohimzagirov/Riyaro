@@ -1,0 +1,24 @@
+export const appViews=['catalog','saved','store','cart','orders','seller','messages','fitment','register','organization','reviews'] as const;
+export type AppView=typeof appViews[number];
+export type NavigationState={view:AppView;orderId:string|null;requestId:string|null;sellerTab:string;query:string;brand:string;category:string;stockOnly:boolean;sort:string;city:string;vehicleId:string|null};
+const uuid=(s:string|null)=>s&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s)?s:null;
+const tabs=['today','work','inventory','connections','issues','metrics','store'];
+const sorts=['relevance','priceLow','priceHigh','newest'];
+const categories=['filters','oils','brakes','engine','electrical','suspension'];
+export function routeUrl(state:NavigationState,searchId:string|null):string{
+ const p=new URLSearchParams({view:state.view});
+ if(uuid(state.orderId))p.set('order',state.orderId!);if(uuid(state.requestId))p.set('request',state.requestId!);
+ if(state.view==='store'&&tabs.includes(state.sellerTab))p.set('tab',state.sellerTab);
+ if(uuid(searchId))p.set('search',searchId!);
+ if(categories.includes(state.category))p.set('category',state.category);if(state.stockOnly)p.set('stock','1');
+ if(sorts.includes(state.sort)&&state.sort!=='relevance')p.set('sort',state.sort);
+ if(['Riyadh','Jeddah','Dammam'].includes(state.city))p.set('city',state.city);
+ p.set('vehicle',uuid(state.vehicleId)??'none');
+ return '/?'+p.toString();
+}
+export function parseRoute(search:string,privateSearch:{query?:unknown;brand?:unknown}|null):NavigationState|null{
+ const p=new URLSearchParams(search),view=p.get('view');if(!appViews.includes(view as AppView))return null;
+ return {view:view as AppView,orderId:uuid(p.get('order')),requestId:uuid(p.get('request')),sellerTab:tabs.includes(p.get('tab')??'')?p.get('tab')!:'today',
+ query:typeof privateSearch?.query==='string'?privateSearch.query.slice(0,200):'',brand:typeof privateSearch?.brand==='string'?privateSearch.brand.slice(0,100):'',
+ category:categories.includes(p.get('category')??'')?p.get('category')!:'',stockOnly:p.get('stock')==='1',sort:sorts.includes(p.get('sort')??'')?p.get('sort')!:'relevance',city:['Riyadh','Jeddah','Dammam'].includes(p.get('city')??'')?p.get('city')!:'',vehicleId:uuid(p.get('vehicle'))};
+}
