@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { pool } from './db';
+import {getVehicleSnapshot,getFitmentEvidence} from './vehicles';
+import type {VehicleSnapshot,FitmentResult} from './vehicle-types';
 import type { DemoUser } from './server';
 
 type Texts = { ar: string; en: string; ru: string };
 export type CartItem = {
+  lineId: string; vehicle?: VehicleSnapshot; fitment?: FitmentResult;
+  quoteFitmentConfirmation?: {quoteVersion:number;authorId:string;authorName:string;checkedAt:string;price:string;vehicleId:string;vehicleVersion:number};
   offerId: string; organizationId: string; storeName: Texts; city: string;
   partNumber: string; brand: string; name: Texts; price: string; quantity: number;
   availableQuantity: number | null; stockStatus: 'in_stock' | 'out_of_stock' | 'unknown' | 'preorder';
@@ -40,7 +44,7 @@ async function cartLock(client: PoolClient, user: DemoUser) {
   return (await client.query('SELECT version FROM carts WHERE buyer_id=$1 FOR UPDATE', [user.id])).rows[0].version as number;
 }
 async function cartItems(client: PoolClient, userId: string): Promise<CartItem[]> {
-  return (await client.query('SELECT snapshot FROM cart_items WHERE buyer_id=$1 ORDER BY offer_id', [userId])).rows.map(row => row.snapshot);
+  return (await client.query('SELECT snapshot,line_id FROM cart_items WHERE buyer_id=$1 ORDER BY offer_id,line_id', [userId])).rows.map(row => ({...row.snapshot,lineId:row.line_id}));
 }
 async function cart(client: PoolClient, userId: string) {
   const row = (await client.query('SELECT version FROM carts WHERE buyer_id=$1', [userId])).rows[0];
@@ -50,7 +54,7 @@ async function cart(client: PoolClient, userId: string) {
 async function bumpCart(client: PoolClient, userId: string) {
   await client.query('UPDATE carts SET version=version+1,updated_at=now() WHERE buyer_id=$1', [userId]);
 }
-async function offer(client: PoolClient, id: string): Promise<Omit<CartItem, 'quantity' | 'availabilityAcknowledged'>> {
+async function offer(client: PoolClient, id: string): Promise<Omit<CartItem, 'lineId' | 'vehicle' | 'fitment' | 'quoteFitmentConfirmation' | 'quantity' | 'availabilityAcknowledged'>> {
   const row = (await client.query(`SELECT f.id AS "offerId",f.organization_id AS "organizationId",o.name AS "storeName",o.city,
     f.part_number AS "partNumber",f.brand,f.name,f.price::text,f.quantity AS "availableQuantity",f.stock_status AS "stockStatus",
     f.checked_at AS "checkedAt",f.vat_included AS "vatIncluded",f.currency
@@ -68,11 +72,20 @@ function available(item: Pick<CartItem, 'offerId' | 'stockStatus' | 'availableQu
   if (item.stockStatus === 'in_stock' && (item.availableQuantity === null || amount > item.availableQuantity)) throw new TradingError('INSUFFICIENT_STOCK', 409, { offerId: item.offerId, availableQuantity: item.availableQuantity });
   if (['unknown', 'preorder'].includes(item.stockStatus) && !acknowledged) throw new TradingError('AVAILABILITY_ACK_REQUIRED', 422, { offerId: item.offerId });
 }
-function sameOffer(a: CartItem, b: Omit<CartItem, 'quantity' | 'availabilityAcknowledged'>) {
+function combinedQuantity(items:CartItem[],offerId:string){return items.filter(i=>i.offerId===offerId).reduce((sum,i)=>sum+i.quantity,0);}
+function sameOffer(a: CartItem, b: Omit<CartItem, 'lineId' | 'vehicle' | 'fitment' | 'quoteFitmentConfirmation' | 'quantity' | 'availabilityAcknowledged'>) {
   return a.price === b.price && a.availableQuantity === b.availableQuantity && a.stockStatus === b.stockStatus && a.organizationId === b.organizationId
     && a.partNumber === b.partNumber && a.brand === b.brand && a.vatIncluded === b.vatIncluded && JSON.stringify(a.name) === JSON.stringify(b.name)
     && a.city === b.city && JSON.stringify(a.storeName) === JSON.stringify(b.storeName);
 }
+async function checkedVehicleFitment(client:PoolClient,user:DemoUser,vehicleId:unknown,vehicleVersion:unknown,offerId:string) {
+  if(typeof vehicleId!=='string'||!vehicleId) throw new TradingError('VEHICLE_REQUIRED',422);
+  const vehicle=await getVehicleSnapshot(client,user.id,vehicleId,vehicleVersion);
+  const fitment=await getFitmentEvidence(client,user.id,vehicle,offerId);
+  if(!['source_confirmed','seller_confirmed'].includes(fitment.status)) throw new TradingError(fitment.status==='incompatible'?'FITMENT_INCOMPATIBLE':'FITMENT_CONFIRMATION_REQUIRED',409,{offerId});
+  return {vehicle,fitment};
+}
+
 async function getOrder(client: PoolClient, id: string, user: DemoUser, lock = false) {
   buyer(user);
   const sellerOrg = ['owner', 'staff'].includes(user.role) ? user.organizationId : null;
@@ -85,7 +98,7 @@ async function orderView(client: PoolClient, row: Record<string, unknown>) {
   const history = (await client.query('SELECT id::text,action,actor_role AS "actorRole",version,reason,created_at AS "createdAt" FROM order_events WHERE order_id=$1 ORDER BY order_events.id', [row.id])).rows;
   const recipient = row.recipient_snapshot as { storeName: Texts; city: string };
   return { id: row.id, buyerId: row.buyer_id, organizationId: row.organization_id, storeName: recipient.storeName, city: recipient.city, buyerName: row.buyer_name,
-    status: row.status, version: row.current_version, currency: 'SAR', fulfillment: 'pickup_to_agree', createdAt: row.created_at, updatedAt: row.updated_at,
+    vehicle: row.vehicle_snapshot??null, status: row.status, version: row.current_version, currency: 'SAR', fulfillment: 'pickup_to_agree', createdAt: row.created_at, updatedAt: row.updated_at,
     quote: quotes.find(q => q.version === row.current_version)!, quotes, history, demo: true, reserved: false, paid: false };
 }
 async function event(client: PoolClient, id: string, user: DemoUser, action: string, quoteVersion: number, reason: string | null = null) {
@@ -127,29 +140,37 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
       for (const item of items) {
         const fresh = await offer(client, item.offerId);
         const acknowledged = input.availabilityAcknowledged === true || (item.availabilityAcknowledged && fresh.stockStatus === item.stockStatus);
-        available(fresh, item.quantity, acknowledged);
-        await client.query('UPDATE cart_items SET snapshot=$1 WHERE buyer_id=$2 AND offer_id=$3', [{ ...fresh, quantity: item.quantity, availabilityAcknowledged: acknowledged }, user.id, item.offerId]);
+        available(fresh, combinedQuantity(items,item.offerId), acknowledged);
+        const context = await checkedVehicleFitment(client, user, item.vehicle?.id, item.vehicle?.version, item.offerId);
+        await client.query('UPDATE cart_items SET snapshot=$1 WHERE buyer_id=$2 AND line_id=$3', [{ ...fresh, ...context, lineId:item.lineId, quantity: item.quantity, availabilityAcknowledged: acknowledged }, user.id, item.lineId]);
       }
       await bumpCart(client, user.id);
       return { cart: await cart(client, user.id) };
     }
     if (path[1] === 'items' && ((method === 'POST' && path.length === 2) || (['PATCH', 'DELETE'].includes(method) && path.length === 3))) {
-      onlyKeys(input, method === 'DELETE' ? ['expectedVersion'] : ['offerId', 'quantity', 'expectedVersion', 'availabilityAcknowledged']);
+      onlyKeys(input, method === 'DELETE' ? ['expectedVersion'] : method === 'POST' ? ['offerId','quantity','expectedVersion','availabilityAcknowledged','vehicleId','vehicleVersion'] : ['quantity','expectedVersion','availabilityAcknowledged']);
       const id = method === 'POST' ? input.offerId : path[2];
-      if (typeof id !== 'string' || id.length > 100) throw new TradingError('INVALID_OFFER', 422);
-      const prior = (await client.query('SELECT snapshot FROM cart_items WHERE buyer_id=$1 AND offer_id=$2', [user.id, id])).rows[0]?.snapshot as CartItem | undefined;
+      if (typeof id !== 'string' || !id || id.length > 100) throw new TradingError('INVALID_OFFER', 422);
+      const priorRow = method === 'POST'
+        ? (await client.query("SELECT snapshot,line_id FROM cart_items WHERE buyer_id=$1 AND offer_id=$2 AND snapshot->'vehicle'->>'id'=$3 AND snapshot->'vehicle'->>'version'=$4", [user.id,id,typeof input.vehicleId==='string'?input.vehicleId:'',String(input.vehicleVersion??'')])).rows[0]
+        : (await client.query('SELECT snapshot,line_id FROM cart_items WHERE buyer_id=$1 AND line_id=$2', [user.id,id])).rows[0];
+      const prior = priorRow ? {...priorRow.snapshot,lineId:priorRow.line_id} as CartItem : undefined;
       if (method !== 'POST' && !prior) throw new TradingError('CART_ITEM_NOT_FOUND', 404);
-      if (method === 'DELETE') await client.query('DELETE FROM cart_items WHERE buyer_id=$1 AND offer_id=$2', [user.id, id]);
+      if (method === 'DELETE') await client.query('DELETE FROM cart_items WHERE buyer_id=$1 AND line_id=$2', [user.id,id]);
       else {
-        const amount = quantity(quantity(input.quantity) + (method === 'POST' ? prior?.quantity ?? 0 : 0));
-        const fresh = await offer(client, id);
-        const acknowledged = input.availabilityAcknowledged === true || (prior?.availabilityAcknowledged === true && prior.stockStatus === fresh.stockStatus);
-        available(fresh, amount, acknowledged);
-        if (!prior && (await cartItems(client, user.id)).length >= 100) throw new TradingError('CART_LIMIT', 422);
-        await client.query('INSERT INTO cart_items(buyer_id,offer_id,snapshot) VALUES($1,$2,$3) ON CONFLICT(buyer_id,offer_id) DO UPDATE SET snapshot=EXCLUDED.snapshot', [user.id, id, { ...fresh, quantity: amount, availabilityAcknowledged: acknowledged }]);
+        const offerId=method==='POST'?id:prior!.offerId;
+        const amount=quantity(quantity(input.quantity)+(method==='POST'?prior?.quantity??0:0));
+        const fresh=await offer(client,offerId);
+        const acknowledged=input.availabilityAcknowledged===true||(prior?.availabilityAcknowledged===true&&prior.stockStatus===fresh.stockStatus);
+        const siblings=await cartItems(client,user.id);
+        available(fresh,amount+combinedQuantity(siblings.filter(item=>item.lineId!==prior?.lineId),offerId),acknowledged);
+        const context=await checkedVehicleFitment(client,user,method==='POST'?input.vehicleId:prior?.vehicle?.id,method==='POST'?input.vehicleVersion:prior?.vehicle?.version,offerId);
+        if (!prior && (await cartItems(client,user.id)).length>=100) throw new TradingError('CART_LIMIT',422);
+        const lineId=prior?.lineId??randomUUID();
+        await client.query('INSERT INTO cart_items(buyer_id,offer_id,line_id,snapshot) VALUES($1,$2,$3,$4) ON CONFLICT(buyer_id,line_id) DO UPDATE SET snapshot=EXCLUDED.snapshot',[user.id,offerId,lineId,{...fresh,...context,lineId,quantity:amount,availabilityAcknowledged:acknowledged}]);
       }
-      await bumpCart(client, user.id);
-      return { cart: await cart(client, user.id) };
+      await bumpCart(client,user.id);
+      return {cart:await cart(client,user.id)};
     }
     throw new TradingError('NOT_FOUND', 404);
   }
@@ -179,19 +200,27 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     const items = await cartItems(client, user.id);
     if (!items.length) throw new TradingError('CART_EMPTY', 422);
     const changes = [];
+    const checkedItems:CartItem[]=[];
     for (const item of items) {
-      const fresh = await offer(client, item.offerId);
-      if (sameOffer(item, fresh)) available(fresh, item.quantity, item.availabilityAcknowledged);
-      if (!sameOffer(item, fresh)) changes.push({ offerId: item.offerId, previous: item, current: { ...fresh, quantity: item.quantity, availabilityAcknowledged: item.availabilityAcknowledged } });
+      const fresh=await offer(client,item.offerId);
+      if(sameOffer(item,fresh)) available(fresh,combinedQuantity(items,item.offerId),item.availabilityAcknowledged);
+      const context=await checkedVehicleFitment(client,user,item.vehicle?.id,item.vehicle?.version,item.offerId);
+      if(!sameOffer(item,fresh)) changes.push({lineId:item.lineId,offerId:item.offerId,previous:item,current:{...fresh,...context,lineId:item.lineId,quantity:item.quantity,availabilityAcknowledged:item.availabilityAcknowledged}});
+      checkedItems.push({...item,...context});
     }
-    if (changes.length) throw new TradingError('CART_OFFERS_CHANGED', 409, { changes });
-    const ids: string[] = [];
-    for (const org of [...new Set(items.map(item => item.organizationId))].sort()) {
-      const group = items.filter(item => item.organizationId === org);
-      const id = randomUUID();
-      await client.query('INSERT INTO trade_orders(id,buyer_id,organization_id,buyer_name,recipient_snapshot,status) VALUES($1,$2,$3,$4,$5,\'submitted\')', [id, user.id, org, user.name, { storeName: group[0].storeName, city: group[0].city }]);
-      await addQuote(client, id, 1, user, group);
-      await event(client, id, user, 'submitted', 1);
+    if(changes.length) throw new TradingError('CART_OFFERS_CHANGED',409,{changes});
+    const ids:string[]=[];
+    const groups=new Map<string,CartItem[]>();
+    for(const item of checkedItems){
+      const key=JSON.stringify([item.organizationId,item.vehicle!.id,item.vehicle!.version]);
+      groups.set(key,[...(groups.get(key)??[]),item]);
+    }
+    for(const [,group] of [...groups].sort(([a],[b])=>a.localeCompare(b))){
+      const org=group[0].organizationId;
+      const id=randomUUID();
+      await client.query("INSERT INTO trade_orders(id,buyer_id,organization_id,buyer_name,recipient_snapshot,vehicle_snapshot,status) VALUES($1,$2,$3,$4,$5,$6,'submitted')",[id,user.id,org,user.name,{storeName:group[0].storeName,city:group[0].city},group[0].vehicle]);
+      await addQuote(client,id,1,user,group);
+      await event(client,id,user,'submitted',1);
       ids.push(id);
     }
     await client.query('INSERT INTO checkout_requests(buyer_id,idempotency_key,cart_version,order_ids) VALUES($1,$2,$3,$4)', [user.id, input.idempotencyKey, currentVersion, JSON.stringify(ids)]);
@@ -216,7 +245,8 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     if (!organization || organization.restricted) throw new TradingError('STORE_RESTRICTED', 403);
     if (!['submitted', 'awaiting_customer'].includes(row.status)) throw new TradingError('ORDER_STATE_CONFLICT', 409);
     if (action === 'quote') {
-      onlyKeys(input, ['expectedVersion', 'items']);
+      onlyKeys(input, ['expectedVersion', 'items','fitmentConfirmed']);
+      if(row.vehicle_snapshot && input.fitmentConfirmed!==true) throw new TradingError('QUOTE_FITMENT_ACK_REQUIRED',422);
       const previous = (await client.query('SELECT items FROM order_quotes WHERE order_id=$1 AND version=$2', [row.id, row.current_version])).rows[0].items as CartItem[];
       if (!Array.isArray(input.items) || input.items.length !== previous.length) throw new TradingError('INVALID_QUOTE', 422);
       const supplied = new Map<string, { quantity: number; price: string }>();
@@ -236,10 +266,12 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
       if (updated.every(item => item.quantity === 0)) throw new TradingError('EMPTY_QUOTE', 422);
       if (updated.every((item, index) => item.price === previous[index].price && item.quantity === previous[index].quantity)) throw new TradingError('QUOTE_UNCHANGED', 422);
       nextVersion++;
+      if(row.vehicle_snapshot) for(const item of updated){if(item.quantity>0)item.quoteFitmentConfirmation={quoteVersion:nextVersion,authorId:user.id,authorName:user.name,checkedAt:new Date().toISOString(),price:item.price,vehicleId:item.vehicle!.id,vehicleVersion:item.vehicle!.version};}
       await addQuote(client, row.id, nextVersion, user, updated);
       newStatus = 'awaiting_customer';
     } else if (action === 'confirm') {
-      onlyKeys(input, ['expectedVersion']);
+      onlyKeys(input, ['expectedVersion','fitmentConfirmed']);
+      if(row.vehicle_snapshot && input.fitmentConfirmed!==true) throw new TradingError('QUOTE_FITMENT_ACK_REQUIRED',422);
       if (row.status !== 'submitted') throw new TradingError('CUSTOMER_ACCEPTANCE_REQUIRED', 409);
       newStatus = 'confirmed';
     } else {

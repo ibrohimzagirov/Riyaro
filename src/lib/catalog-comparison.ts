@@ -9,6 +9,7 @@ type Comparable = { id: string; brand: string; partNumber: string; category: str
 /** Explicit definitions for our synthetic fixtures, never inferred for imported stock. */
 export function fixtureComparison(offer: Comparable): ComparisonIdentity | null {
   const families = [
+    { ids: ['fixture-10'], brand: 'Bosch', part: '0092-S40-240', category: 'electrical', unit: 'piece' as const },
     { ids: ['fixture-1','fixture-2','fixture-3'], brand: 'Toyota', part: '04152-YZZA6', category: 'filters', unit: 'piece' as const },
     { ids: ['fixture-4','fixture-5'], brand: 'Bosch', part: '0986-494-520', category: 'brakes', unit: 'set' as const },
     { ids: ['fixture-6','fixture-7'], brand: 'Denso', part: 'SK20R11', category: 'engine', unit: 'piece' as const },

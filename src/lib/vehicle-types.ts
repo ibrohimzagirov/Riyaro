@@ -1,0 +1,51 @@
+import type { ComparisonIdentity } from './catalog-comparison';
+
+export type VehicleDetails = { make?: string; model?: string; year?: number; engine?: string; body?: string; transmission?: string; trim?: string };
+export type VehicleResolution = {
+  status: 'resolved' | 'ambiguous' | 'unsupported' | 'unavailable';
+  sourceId: string; sourceName: string; dataVersion: string; checkedAt: string;
+  configurationId: string | null; details: VehicleDetails;
+  fieldSources: Partial<Record<keyof VehicleDetails, 'demo_source' | 'manual'>>;
+  demo: true; reason: string;
+};
+/** Private: only the owner and explicit request/order recipients may receive this shape. */
+export type VehicleSnapshot = {
+  id: string; version: number; nickname: string; vin: string; vinLast4: string;
+  details: VehicleDetails; resolution: VehicleResolution;
+};
+export type Vehicle = VehicleSnapshot & { vinOriginal: string; createdAt: string; updatedAt: string };
+/** Safe for labels; never contains the full VIN. */
+export type VehicleLabel = Pick<VehicleSnapshot, 'id' | 'version' | 'nickname' | 'vinLast4' | 'details'>;
+export type OfferBinding = {
+  offerId: string; organizationId: string; partNumber: string; brand: string; category: string;
+  comparisonIdentity: ComparisonIdentity | null; price: string; currency: string; vatIncluded: boolean;
+  sourceRevision: number; sourceUpdatedAt: string;
+};
+export type FitmentEvidence = {
+  id: string; kind: 'demo_source' | 'seller'; verdict: 'compatible' | 'incompatible' | 'needs_check';
+  vehicleId: string; vehicleVersion: number; configurationId: string | null;
+  sourceId: string; sourceName: string; dataVersion: string; checkedAt: string;
+  offer: OfferBinding; requestId?: string; authorId?: string; authorName?: string; reason: string; demo: true;
+};
+export type FitmentResult = {
+  status: 'source_confirmed' | 'seller_confirmed' | 'needs_check' | 'incompatible';
+  evidence: FitmentEvidence[]; reason: string;
+};
+export type FitmentRequestEvent = {
+  id: string; version: number; decision: 'submitted' | 'confirmed' | 'need_info' | 'unavailable';
+  actorId: string; actorName: string; actorRole: string; message: string | null;
+  offer: OfferBinding | null; evidence: FitmentEvidence | null; createdAt: string;
+};
+export type FitmentRequest = {
+  id: string; buyerId: string; buyerName: string; organizationId: string;
+  storeName: { ar: string; en: string; ru: string }; city: string;
+  vehicle: VehicleSnapshot; offerId: string | null; query: string | null; category: string | null;
+  message: string | null; status: 'submitted' | 'confirmed' | 'need_info' | 'unavailable';
+  version: number; history: FitmentRequestEvent[]; createdAt: string; updatedAt: string; demo: true;
+};
+export type DemoVehicleScenario = { vin: string; nickname: string; status: VehicleResolution['status'] };
+export type VehicleProviderStatus = {
+  id: string; name: string; mode: 'demo'; realProviderConnected: false;
+  automaticProductionFitmentAvailable: false; sendsVinExternally: false; dataVersion: string;
+};
+export type VehicleGarage = { vehicles: Vehicle[]; activeVehicleId: string | null; city: string | null; provider: VehicleProviderStatus; demoScenarios: DemoVehicleScenario[] };

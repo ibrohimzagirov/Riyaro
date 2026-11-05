@@ -1,5 +1,7 @@
 'use client';
 
+import type {VehicleSnapshot} from '@/lib/vehicle-types';
+import VehicleSnapshotCard from './VehicleSnapshotCard';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, FileText, Inbox, MessageSquare, RefreshCw, Send, Store, UserRound } from 'lucide-react';
 import { translate, type Locale } from '@/lib/i18n';
@@ -17,7 +19,7 @@ type Message = {id:string;orderId:string;text:string;senderId:string;senderName:
 type ThreadRow = {threadId:string;orderId:string;context:MessageContext;storeName:Localized;city:string;buyerName:string;orderStatus:string;latestMessage:Message;unreadCount:number};
 type InboxPage = {threads:ThreadRow[];nextCursor:string|null};
 type ThreadPage = {thread:null|{id:string;orderId:string;context:MessageContext};messages:Message[];nextBefore:string|null;nextAfter:string|null;latestMessageId:string|null;readUpTo:string|null};
-type OrderSummary = {id:string;storeName:Localized;buyerName:string;status:string;city:string};
+type OrderSummary = {vehicle:VehicleSnapshot|null;id:string;storeName:Localized;buyerName:string;status:string;city:string};
 type Props = {locale:Locale;user:TradingUser|null;target:MessageTarget|null;onSelect:(target:MessageTarget|null)=>void;drafts:RefObject<MessageDraftStore>;onChooseAccount:()=>void;onOrders:(context:MessageContext)=>void;onBusy:(busy:boolean)=>void};
 const emptyDraft=():Draft=>({text:'',status:'editing'});
 const pageVisible=()=>document.visibilityState!=='hidden';
@@ -158,7 +160,7 @@ function ConversationPanel({locale,user,target,drafts,onBack,onRead,onChanged,on
   const RightArrow=locale==='ar'?ArrowLeft:ArrowRight;
   const incomingName=target.context==='seller'?order?.buyerName:order?.storeName[locale];
   return <article className="surface conversation-panel"><header className="conversation-header"><button className="conversation-back icon-button" onClick={onBack} aria-label={t('backInbox')}><ArrowLeft size={18}/></button><span className="conversation-avatar">{target.context==='seller'?<UserRound size={23}/>:<Store size={23}/>}</span><div><span className={`context-label context-${target.context}`}>{t(target.context==='seller'?'storeContext':'personalContext')}</span><h2>{incomingName||t('conversation')}</h2><p>{t('requestNumber')} <bdi>{target.orderId.slice(0,8)}</bdi>{order&&<> · {t(order.status)}</>}</p></div><button className="icon-button" onClick={()=>void refresh()} disabled={loading} aria-label={t('refreshMessages')}><RefreshCw size={17}/></button></header>
-    <div className="conversation-notice"><FileText size={14}/>{t('messagesNotTerms')}</div>
+    {order?.vehicle&&<details className="conversation-vehicle"><summary>{order.vehicle.nickname} · <bdi>…{order.vehicle.vinLast4}</bdi></summary><VehicleSnapshotCard vehicle={order.vehicle} locale={locale}/></details>}<div className="conversation-notice"><FileText size={14}/>{t('messagesNotTerms')}</div>
     {error&&<div className="error-box conversation-error" role="alert">{t(error)}<button onClick={()=>void refresh()}>{t('retry')}</button></div>}
     <div className="message-scroll" ref={scroll} tabIndex={0} aria-label={t('conversationHistory')} onScroll={()=>{if(atBottom())setNewBelow(false);}}>
       {nextBefore&&<button className="older-messages" disabled={paging} onClick={()=>void older()}><ChevronDown size={15}/>{t(paging?'loadingMessages':'olderMessages')}</button>}

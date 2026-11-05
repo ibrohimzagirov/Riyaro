@@ -1,3 +1,4 @@
+import { vehicleRoute, VehicleError } from './vehicles';
 import { fixtureComparison } from './catalog-comparison';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
@@ -165,6 +166,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
   try {
     requireLocalDemo(request);
     const route = path.join('/');
+    if(['vehicles','vehicle-context','fitment'].includes(path[0])) return json(await vehicleRoute(request,path,{body,currentUser}));
     if (path[0] === 'inbox' || (path[0] === 'orders' && path[2] === 'messages')) return json(await messagingRoute(request, path, { body, currentUser }));
     if (['cart', 'orders'].includes(path[0])) return json(await tradingRoute(request, path, { body, currentUser }));
     if (request.method === 'GET' && route === 'bootstrap') {
@@ -252,6 +254,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
     }
     throw new ApiError('NOT_FOUND', 404);
   } catch (error) {
+    if(error instanceof VehicleError) return json({error:{code:error.code,...(error.details?{details:error.details}:{})}},error.status);
     if (error instanceof MessagingError) return json({ error: { code: error.code } }, error.status);
     if (error instanceof TradingError) return json({ error: { code: error.code, ...(error.details ? { details: error.details } : {}) } }, error.status);
     if (error instanceof ApiError) return json({ error: { code: error.code, ...(error.fields ? { fields: error.fields } : {}) } }, error.status);

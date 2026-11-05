@@ -14,11 +14,18 @@ const run = 'qa-' + randomUUID();
 const previewIds: string[] = [];
 const sessionHashes: string[] = [];
 const tradingActorIds: string[] = [];
+const tradingVehicleIds: string[] = [];
+const tradingVehicles = new Map<string, { vehicleId: string; vehicleVersion: number }>();
 let owner = '';
 let staff = '';
 let buyer = '';
 
 async function request(method: string, path: string, body?: unknown, cookie = '', requestOrigin: string | null = origin, requestHost = 'localhost:3000') {
+  // Supply the actor's explicit vehicle context without changing malformed-body or anonymous requests.
+  const vehicle = tradingVehicles.get(cookie);
+  if (method === 'POST' && path === 'cart/items' && vehicle && body && typeof body === 'object' && !Array.isArray(body)) {
+    body = { ...vehicle, ...body };
+  }
   const headers = new Headers({ host: requestHost });
   if (cookie) headers.set('cookie', cookie);
   if (body !== undefined) headers.set('content-type', 'application/json');
@@ -73,6 +80,9 @@ after(async () => {
     await pool.query('DELETE FROM trade_orders WHERE buyer_id = ANY($1::text[])', [tradingActorIds]);
     await pool.query('DELETE FROM carts WHERE buyer_id = ANY($1::text[])', [tradingActorIds]);
     await pool.query('DELETE FROM sessions WHERE user_id = ANY($1::text[])', [tradingActorIds]);
+    await pool.query('DELETE FROM vehicle_contexts WHERE owner_id = ANY($1::text[])', [tradingActorIds]);
+    await pool.query('DELETE FROM fitment_requests WHERE buyer_id = ANY($1::text[])', [tradingActorIds]);
+    await pool.query('DELETE FROM vehicles WHERE id = ANY($1::text[])', [tradingVehicleIds]);
     await pool.query('DELETE FROM demo_users WHERE id = ANY($1::text[])', [tradingActorIds]);
     await pool.query('DELETE FROM import_runs WHERE preview_id = ANY($1::text[])', [previewIds]);
     await pool.query('DELETE FROM connector_previews WHERE id = ANY($1::text[])', [previewIds]);
@@ -281,7 +291,18 @@ async function tradingActor(role: 'buyer' | 'owner' | 'staff' | 'operator' = 'bu
   await pool.query('INSERT INTO demo_users(id,name,role,organization_id) VALUES($1,$2,$3,$4)', [id, 'Synthetic QA person', role, organizationId]);
   tradingActorIds.push(id);
   await pool.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')", [createHash('sha256').update(token).digest('hex'), id]);
-  return { id, cookie: `nurtech_local_session=${token}` };
+  const cookie = `nurtech_local_session=${token}`;
+  // Operators remain ineligible for the buyer garage and are used only by ACL tests.
+  if (role !== 'operator') {
+    const result = await request('POST', 'vehicles', { vin: 'ZZZ00000000000001', nickname: 'Synthetic QA vehicle' }, cookie);
+    assert.equal(result.response.status, 200, JSON.stringify(result.payload));
+    const vehicle = result.payload.vehicle;
+    assert.equal(typeof vehicle.id, 'string');
+    assert.equal(typeof vehicle.version, 'number');
+    tradingVehicleIds.push(vehicle.id);
+    tradingVehicles.set(cookie, { vehicleId: vehicle.id, vehicleVersion: vehicle.version });
+  }
+  return { id, cookie };
 }
 async function getCart(cookie: string) {
   const result = await request('GET', 'cart', undefined, cookie);
@@ -300,7 +321,8 @@ async function placeOrder(cookie: string, offerId = 'fixture-1') {
   assert.equal(result.response.status, 200, JSON.stringify(result.payload));
   return result.payload.orders[0];
 }
-const orderAction = (cookie: string, id: string, action: string, expectedVersion: number, extra: Record<string, unknown> = {}) => request('POST', `orders/${id}/${action}`, { expectedVersion, ...extra }, cookie);
+const orderAction = (cookie: string, id: string, action: string, expectedVersion: number, extra: Record<string, unknown> = {}) =>
+  request('POST', `orders/${id}/${action}`, { expectedVersion, ...(['quote', 'confirm'].includes(action) ? { fitmentConfirmed: true } : {}), ...extra }, cookie);
 
 function quoteItems(order: { quote: { items: Array<{offerId: string; quantity: number; price: string}> } }, price = '50.10') {
   return order.quote.items.map(item => ({ offerId: item.offerId, quantity: item.quantity, price }));
@@ -339,9 +361,11 @@ test('cart updates use optimistic versions and explicit deletion preserves other
   assert.equal(stale.response.status, 409);
   assert.equal(stale.payload.error.code, 'VERSION_CONFLICT');
   const second = await addCart(person.cookie, 'fixture-2');
-  const updated = await request('PATCH', 'cart/items/fixture-1', { quantity: 2, expectedVersion: second.version }, person.cookie);
+  const line = second.items.find((item: { offerId: string; lineId: string }) => item.offerId === 'fixture-1');
+  assert.equal(typeof line?.lineId, 'string');
+  const updated = await request('PATCH', `cart/items/${line.lineId}`, { quantity: 2, expectedVersion: second.version }, person.cookie);
   assert.equal(updated.response.status, 200);
-  const removed = await request('DELETE', 'cart/items/fixture-1', { expectedVersion: updated.payload.cart.version }, person.cookie);
+  const removed = await request('DELETE', `cart/items/${line.lineId}`, { expectedVersion: updated.payload.cart.version }, person.cookie);
   assert.equal(removed.response.status, 200);
   assert.deepEqual(removed.payload.cart.items.map((item: {offerId: string}) => item.offerId), ['fixture-2']);
   assert.ok(removed.payload.cart.version > first.version);
@@ -549,7 +573,7 @@ test('inactive users and revoked seller roles lose the next order action', async
 test('partial availability keeps a zero line visible and requires acceptance of the entire new quote', async () => {
   const person = await tradingActor();
   await addCart(person.cookie, 'fixture-1');
-  const cart = await addCart(person.cookie, 'fixture-4');
+  const cart = await addCart(person.cookie, 'fixture-10');
   const submitted = await request('POST', 'orders', { idempotencyKey: randomUUID(), cartVersion: cart.version }, person.cookie);
   assert.equal(submitted.response.status, 200);
   const order = submitted.payload.orders[0];
@@ -564,7 +588,9 @@ test('partial availability keeps a zero line visible and requires acceptance of 
   assert.equal(proposed.response.status, 200);
   assert.equal(proposed.payload.order.status, 'awaiting_customer');
   assert.equal(proposed.payload.order.quote.items.length, 2);
-  assert.equal(proposed.payload.order.quote.items.find((item: {offerId: string}) => item.offerId === 'fixture-1').quantity, 0);
+  const unavailableLine = proposed.payload.order.quote.items.find((item: {offerId: string}) => item.offerId === 'fixture-1');
+  assert.equal(unavailableLine.quantity, 0);
+  assert.equal(unavailableLine.price, order.quote.items.find((item: {offerId: string}) => item.offerId === 'fixture-1').price);
   assert.equal(proposed.payload.order.quote.total, '200.00');
   assert.deepEqual(proposed.payload.order.quotes[0], order.quote);
   const accepted = await orderAction(person.cookie, order.id, 'accept', 2);
