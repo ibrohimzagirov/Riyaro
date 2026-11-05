@@ -26,7 +26,9 @@ async function actor(role: 'buyer' | 'owner' | 'staff', organization: string | n
   const id = `${run}-${users.length}`; users.push(id);
   const token = randomBytes(32).toString('hex');
   await pool.query('INSERT INTO demo_users(id,name,role,organization_id) VALUES($1,$2,$3,$4)', [id, 'VIN QA', role, organization]);
-  await pool.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')", [createHash('sha256').update(token).digest('hex'), id]);
+  const membershipId = organization ? `membership-${id}` : null;
+  if (membershipId) await pool.query("INSERT INTO organization_memberships(id,user_id,organization_id,activity,role,permissions,legacy_bound) VALUES($1,$2,$3,'store',$4,$5,true)", [membershipId, id, organization, role, role === 'owner' ? ['organization.manage','team.manage','seller.orders','seller.inventory','seller.messages','seller.connector'] : ['seller.orders','seller.inventory','seller.messages']]);
+  await pool.query("INSERT INTO sessions(token_hash,user_id,expires_at,workspace_key) VALUES($1,$2,now()+interval '1 hour',$3)", [createHash('sha256').update(token).digest('hex'), id, membershipId ?? 'personal']);
   return `nurtech_local_session=${token}`;
 }
 async function add(vin: string, nickname = 'QA vehicle', cookie = buyer, manualDetails?: unknown): Promise<Vehicle> {
@@ -62,6 +64,7 @@ after(async () => {
     await pool.query('DELETE FROM vehicle_contexts WHERE owner_id=ANY($1::text[])', [users]);
     await pool.query('DELETE FROM vehicles WHERE owner_id=ANY($1::text[])', [users]);
     await pool.query('DELETE FROM sessions WHERE user_id=ANY($1::text[])', [users]);
+    await pool.query('DELETE FROM organization_memberships WHERE user_id=ANY($1::text[])', [users]);
     await pool.query('DELETE FROM demo_users WHERE id=ANY($1::text[])', [users]);
   } finally { await pool.end(); }
 });
@@ -186,7 +189,9 @@ test('restricted sellers retain read access but cannot reply and roles are rerea
   } finally { await pool.query("UPDATE organizations SET restricted=false WHERE id='demo-riyadh'"); }
   try {
     await pool.query("UPDATE demo_users SET role='buyer',organization_id=NULL WHERE id=$1", [users[3]]);
-    assert.equal((await call('GET', `fitment/requests/${check.id}`, undefined, staff)).status, 404);
+    const revoked = await call('GET', `fitment/requests/${check.id}`, undefined, staff);
+    assert.equal(revoked.status, 403);
+    assert.equal(revoked.data.error.code, 'WORKSPACE_ACCESS_REVOKED');
   } finally { await pool.query("UPDATE demo_users SET role='staff',organization_id='demo-riyadh' WHERE id=$1", [users[3]]); }
 });
 test('correction and deletion preserve already sent VIN snapshot and invalidate future old-version fitment', async () => {

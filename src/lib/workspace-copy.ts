@@ -1,0 +1,97 @@
+import type { Locale } from './i18n';
+
+const ru = {
+  workspaceChanged: 'Выбран другой кабинет. Откройте его заново и проверьте сведения перед сохранением.',
+  activeEditHint: 'Изменение одобренных сведений вернёт профиль в черновик для повторной проверки.', latestSaved: 'Последние сохранённые сведения', draftPreserved: 'Ваш текст остался в полях выше. Сравните его с сохранёнными сведениями перед повторным сохранением.', saveBeforeReview: 'Сначала сохраните изменения, затем отправьте профиль на проверку.',
+  register: 'Создать учебный аккаунт', chooseTitle: 'Как вы будете пользоваться NurTech?', chooseText: 'Один аккаунт для личных автомобилей и работы. VIN для регистрации не нужен.',
+  vehicle_owner: 'Автовладелец', store: 'Магазин запчастей', workshop: 'Автосервис',
+  vehicle_ownerHint: 'Ищу запчасти для своих автомобилей', storeHint: 'Продаю запчасти и обрабатываю заказы', workshopHint: 'Веду машины клиентов и закупаю запчасти',
+  demo: 'Локальная учебная регистрация', demoHint: 'Контакт сохраняется без подтверждения. Сообщения и коды не отправляются. Используйте учебные сведения.',
+  details: 'Ваши сведения', name: 'Отображаемое имя', loginContact: 'Контакт для входа', loginHint: 'Электронная почта или телефон Саудовской Аравии. Этот контакт не публикуется.',
+  organizationDetails: 'Сведения об организации', organizationName: 'Название организации', city: 'Город', chooseCity: 'Выберите город', Riyadh: 'Эр-Рияд', Jeddah: 'Джидда', Dammam: 'Даммам',
+  workPhone: 'Рабочий телефон', phoneHint: 'Телефон в Саудовской Аравии. Сохраняется отдельно от контакта для входа.', privateHint: 'Черновик виден только участникам организации и оператору. Название и контакты не попадают в общий каталог автоматически.',
+  createPersonal: 'Создать личный кабинет', createStore: 'Создать черновик магазина', createWorkshop: 'Создать черновик сервиса', creating: 'Сохраняем…', cancel: 'Вернуться',
+  addOrganization: 'Добавить организацию', existingAccount: 'Организация будет добавлена к текущему аккаунту. Повторная регистрация не нужна.',
+  modes: 'Ваши кабинеты', personal: 'Личный кабинет', operator: 'Проверка организаций', storeMode: 'Магазин', workshopMode: 'Сервис', activeMode: 'Текущий режим', modeHint: 'Личные машины и покупки остаются в личном кабинете. Рабочие данные доступны только в выбранной организации.',
+  draft: 'Черновик', in_review: 'На проверке', active: 'Активна', changes_requested: 'Нужны изменения', suspended: 'Приостановлена',
+  organization: 'Организация', settings: 'Сведения и настройки', workshopTitle: 'Кабинет автосервиса', storeTitle: 'Настройка магазина', draftReady: 'Ваш кабинет создан',
+  workshopIntro: 'Сведения сервиса сохранены. Подготовьте профиль организации перед дальнейшей работой.', storeIntro: 'Сведения магазина сохранены. Проверьте рабочий контакт и отправьте профиль на рассмотрение.',
+  nextStage: 'Следующий этап', crmNext: 'Клиенты, автомобили и история обслуживания будут добавлены на следующем этапе. Личный гараж остаётся отдельным.', procurementNext: 'Закупки сервиса и партнёрские расчёты ещё не включены.',
+  findParts: 'Найти запчасти', generalSearchHint: 'Общий поиск доступен без машины. Покупки организации будут подключены отдельно.', personalLink: 'Перейти в личный кабинет', storeLink: 'Открыть работу магазина',
+  description: 'Описание', descriptionHint: 'Краткое описание для рассмотрения оператором.', save: 'Сохранить изменения', saved: 'Изменения сохранены', submit: 'Отправить на проверку', submitted: 'Профиль отправлен на проверку',
+  reviewHint: 'Проверка здесь учебная. Она не публикует организацию и не включает реальные заказы или выплаты.', pendingHint: 'Оператор рассматривает сведения. Редактирование станет доступно после его решения.',
+  suspendedHint: 'Работа организации приостановлена. Сохранённые сведения и история доступны для просмотра.',
+  history: 'История изменений', noHistory: 'Изменений пока нет', created: 'Организация создана', updated: 'Сведения обновлены', reviewSubmitted: 'Отправлено на проверку', reviewed: 'Решение оператора',
+  loading: 'Загружаем кабинет…', retry: 'Повторить', refresh: 'Обновить сведения', permissionHint: 'Сведения доступны для просмотра. Изменять их может руководитель с соответствующим правом.',
+  error: 'Не удалось выполнить действие. Попробуйте ещё раз.', invalid: 'Проверьте отмеченные поля.', required: 'Заполните это поле.', invalidName: 'Проверьте имя или название и его длину.', invalidContact: 'Введите электронную почту или действующий телефон Саудовской Аравии.', invalidPhone: 'Введите действующий телефон Саудовской Аравии.', invalidCity: 'Укажите город.',
+  conflict: 'Сведения уже изменились. Ваш текст сохранён в форме. Обновите данные, проверьте новую версию и повторите действие.', noAccess: 'Доступ к этому кабинету недоступен или отозван. Выберите другой разрешённый кабинет.',
+  contactUsed: 'Этот контакт уже используется. Вернитесь в свой аккаунт; новый создавать не нужно.', rateLimit: 'Слишком много попыток. Повторите позже.',
+  reviews: 'Проверка организаций', reviewsIntro: 'Решение сохраняется с автором и причиной. Учебное одобрение не публикует организацию.', noReviews: 'Организаций для рассмотрения пока нет', review: 'Рассмотреть', decision: 'Решение', reason: 'Причина решения', reasonHint: 'Объясните решение владельцу организации.', approve: 'Разрешить в учебной среде', changes: 'Запросить изменения', suspend: 'Приостановить', saveDecision: 'Сохранить решение', decisionSaved: 'Решение сохранено',
+  team: 'Доступ команды', owner: 'Руководитель', staff: 'Сотрудник', readOnly: 'Только просмотр', unverified: 'Контакт не подтверждён', selectType: 'Выберите тип участника', lostAccess: 'Доступ отозван', ownerHint: 'Владелец организации — текущий аккаунт.',
+};
+const en: Record<keyof typeof ru, string> = {
+  workspaceChanged: 'Another workspace is selected. Reopen it and review its details before saving.',
+  activeEditHint: 'Changing approved details returns the profile to a draft for another review.', latestSaved: 'Latest saved details', draftPreserved: 'Your text remains in the fields above. Compare it with the saved details before saving again.', saveBeforeReview: 'Save your changes before submitting the profile for review.',
+  register: 'Create a demo account', chooseTitle: 'How will you use NurTech?', chooseText: 'One account for your own vehicles and your work. No VIN is needed to register.',
+  vehicle_owner: 'Vehicle owner', store: 'Auto parts store', workshop: 'Auto repair workshop',
+  vehicle_ownerHint: 'I find parts for my own vehicles', storeHint: 'I sell parts and handle orders', workshopHint: 'I manage customer vehicles and buy parts',
+  demo: 'Local demo registration', demoHint: 'Your contact is saved without verification. No message or code is sent. Use sample details.',
+  details: 'Your details', name: 'Display name', loginContact: 'Sign-in contact', loginHint: 'Email or a Saudi Arabian phone number. This contact stays private.',
+  organizationDetails: 'Organization details', organizationName: 'Organization name', city: 'City', chooseCity: 'Choose a city', Riyadh: 'Riyadh', Jeddah: 'Jeddah', Dammam: 'Dammam',
+  workPhone: 'Work phone', phoneHint: 'A Saudi Arabian phone number, stored separately from your sign-in contact.', privateHint: 'Only organization members and the reviewer can see the draft. Its name and contacts are not automatically added to the public catalog.',
+  createPersonal: 'Create personal workspace', createStore: 'Create store draft', createWorkshop: 'Create workshop draft', creating: 'Saving…', cancel: 'Go back',
+  addOrganization: 'Add an organization', existingAccount: 'The organization will be added to your current account. You do not need to register again.',
+  modes: 'Your workspaces', personal: 'Personal workspace', operator: 'Organization reviews', storeMode: 'Store', workshopMode: 'Workshop', activeMode: 'Current mode', modeHint: 'Personal vehicles and purchases stay in your personal workspace. Work data belongs to the selected organization.',
+  draft: 'Draft', in_review: 'Under review', active: 'Active', changes_requested: 'Changes requested', suspended: 'Suspended',
+  organization: 'Organization', settings: 'Details & settings', workshopTitle: 'Workshop workspace', storeTitle: 'Store setup', draftReady: 'Your workspace is ready',
+  workshopIntro: 'Your workshop details are saved. Prepare the organization profile for the next steps.', storeIntro: 'Your store details are saved. Check the work contact and submit the profile for review.',
+  nextStage: 'Next stage', crmNext: 'Customers, vehicles and service history will be added in the next stage. Your personal garage stays separate.', procurementNext: 'Workshop purchasing and partner rewards are not enabled yet.',
+  findParts: 'Find parts', generalSearchHint: 'General search works without a vehicle. Organization purchasing will be added separately.', personalLink: 'Open personal workspace', storeLink: 'Open store workspace',
+  description: 'Description', descriptionHint: 'A short description for the organization reviewer.', save: 'Save changes', saved: 'Changes saved', submit: 'Submit for review', submitted: 'Profile submitted for review',
+  reviewHint: 'This is a demo review. It does not publish the organization or enable real orders or payments.', pendingHint: 'The reviewer is considering these details. Editing becomes available after the decision.', suspendedHint: 'Organization activity is suspended. Saved details and history remain available to view.',
+  history: 'Change history', noHistory: 'No changes yet', created: 'Organization created', updated: 'Details updated', reviewSubmitted: 'Submitted for review', reviewed: 'Reviewer decision',
+  loading: 'Loading workspace…', retry: 'Retry', refresh: 'Refresh details', permissionHint: 'You can view these details. An authorized manager can change them.',
+  error: 'The action could not be completed. Please try again.', invalid: 'Check the marked fields.', required: 'Complete this field.', invalidName: 'Check the name and its length.', invalidContact: 'Enter an email or valid Saudi Arabian phone number.', invalidPhone: 'Enter a valid Saudi Arabian phone number.', invalidCity: 'Enter a city.',
+  conflict: 'These details have changed. Your text is still in the form. Refresh, review the latest version and try again.', noAccess: 'This workspace is unavailable or access has been revoked. Choose another permitted workspace.',
+  contactUsed: 'This contact is already in use. Return to your account instead of creating another one.', rateLimit: 'Too many attempts. Please try again later.',
+  reviews: 'Organization reviews', reviewsIntro: 'Decisions retain their author and reason. Demo approval does not publish an organization.', noReviews: 'No organizations to review yet', review: 'Review', decision: 'Decision', reason: 'Reason for the decision', reasonHint: 'Explain the decision to the organization owner.', approve: 'Allow in the demo', changes: 'Request changes', suspend: 'Suspend', saveDecision: 'Save decision', decisionSaved: 'Decision saved',
+  team: 'Team access', owner: 'Manager', staff: 'Staff member', readOnly: 'View only', unverified: 'Contact is unverified', selectType: 'Choose a participant type', lostAccess: 'Access revoked', ownerHint: 'The current account will own the organization.',
+};
+const ar: Record<keyof typeof ru, string> = {
+  workspaceChanged: 'تم اختيار مساحة عمل أخرى. افتحها مجددًا وراجع بياناتها قبل الحفظ.',
+  activeEditHint: 'تعديل البيانات المعتمدة يعيد الملف إلى مسودة لمراجعته مجددًا.', latestSaved: 'آخر بيانات محفوظة', draftPreserved: 'ما أدخلته ما زال في الحقول أعلاه. قارنه بالبيانات المحفوظة قبل الحفظ مجددًا.', saveBeforeReview: 'احفظ التعديلات قبل إرسال الملف للمراجعة.',
+  register: 'إنشاء حساب تجريبي', chooseTitle: 'كيف ستستخدم NurTech؟', chooseText: 'حساب واحد لسياراتك وعملك. لا تحتاج إلى رقم الهيكل للتسجيل.',
+  vehicle_owner: 'مالك سيارة', store: 'متجر قطع غيار', workshop: 'ورشة صيانة سيارات',
+  vehicle_ownerHint: 'أبحث عن قطع غيار لسياراتي', storeHint: 'أبيع قطع الغيار وأعالج الطلبات', workshopHint: 'أدير سيارات العملاء وأشتري قطع الغيار',
+  demo: 'تسجيل تجريبي محلي', demoHint: 'تُحفظ بيانات الاتصال دون التحقق منها. لا تُرسل رسائل أو رموز. استخدم بيانات تجريبية.',
+  details: 'بياناتك', name: 'الاسم المعروض', loginContact: 'وسيلة الاتصال للدخول', loginHint: 'بريد إلكتروني أو رقم هاتف سعودي. تبقى وسيلة الاتصال هذه خاصة.',
+  organizationDetails: 'بيانات المنشأة', organizationName: 'اسم المنشأة', city: 'المدينة', chooseCity: 'اختر المدينة', Riyadh: 'الرياض', Jeddah: 'جدة', Dammam: 'الدمام',
+  workPhone: 'هاتف العمل', phoneHint: 'رقم هاتف سعودي يُحفظ منفصلًا عن وسيلة الاتصال للدخول.', privateHint: 'المسودة مرئية لأعضاء المنشأة والمراجع فقط. لا يُنشر الاسم أو بيانات الاتصال تلقائيًا في الكتالوج العام.',
+  createPersonal: 'إنشاء المساحة الشخصية', createStore: 'إنشاء مسودة المتجر', createWorkshop: 'إنشاء مسودة الورشة', creating: 'جارٍ الحفظ…', cancel: 'العودة',
+  addOrganization: 'إضافة منشأة', existingAccount: 'ستُضاف المنشأة إلى حسابك الحالي. لا تحتاج إلى التسجيل مرة أخرى.',
+  modes: 'مساحات عملك', personal: 'المساحة الشخصية', operator: 'مراجعة المنشآت', storeMode: 'المتجر', workshopMode: 'الورشة', activeMode: 'الوضع الحالي', modeHint: 'تبقى السيارات والمشتريات الشخصية في مساحتك الشخصية. بيانات العمل تخص المنشأة المحددة فقط.',
+  draft: 'مسودة', in_review: 'قيد المراجعة', active: 'نشطة', changes_requested: 'تحتاج إلى تعديلات', suspended: 'موقوفة',
+  organization: 'المنشأة', settings: 'البيانات والإعدادات', workshopTitle: 'مساحة عمل الورشة', storeTitle: 'إعداد المتجر', draftReady: 'مساحة عملك جاهزة',
+  workshopIntro: 'حُفظت بيانات الورشة. جهّز ملف المنشأة للخطوات التالية.', storeIntro: 'حُفظت بيانات المتجر. راجع هاتف العمل وأرسل الملف للمراجعة.',
+  nextStage: 'المرحلة التالية', crmNext: 'ستُضاف بيانات العملاء والسيارات وسجل الصيانة في المرحلة التالية. يبقى مرآبك الشخصي منفصلًا.', procurementNext: 'لم تُفعّل مشتريات الورشة ومكافآت الشراكة بعد.',
+  findParts: 'البحث عن قطع الغيار', generalSearchHint: 'البحث العام متاح دون سيارة. ستُضاف مشتريات المنشأة بشكل منفصل.', personalLink: 'فتح المساحة الشخصية', storeLink: 'فتح مساحة المتجر',
+  description: 'الوصف', descriptionHint: 'وصف مختصر لمراجع المنشأة.', save: 'حفظ التعديلات', saved: 'تم حفظ التعديلات', submit: 'إرسال للمراجعة', submitted: 'أُرسل الملف للمراجعة',
+  reviewHint: 'هذه مراجعة تجريبية. لا تنشر المنشأة ولا تفعّل طلبات أو دفعات حقيقية.', pendingHint: 'الملف قيد المراجعة. ستتاح التعديلات بعد صدور القرار.', suspendedHint: 'نشاط المنشأة موقوف. تبقى البيانات والسجلات المحفوظة متاحة للعرض.',
+  history: 'سجل التغييرات', noHistory: 'لا توجد تغييرات بعد', created: 'أُنشئت المنشأة', updated: 'حُدثت البيانات', reviewSubmitted: 'أُرسل للمراجعة', reviewed: 'قرار المراجع',
+  loading: 'جارٍ تحميل مساحة العمل…', retry: 'إعادة المحاولة', refresh: 'تحديث البيانات', permissionHint: 'يمكنك عرض البيانات. يستطيع المدير صاحب الصلاحية تعديلها.',
+  error: 'تعذر إتمام الإجراء. حاول مرة أخرى.', invalid: 'راجع الحقول المحددة.', required: 'أكمل هذا الحقل.', invalidName: 'راجع الاسم وطوله.', invalidContact: 'أدخل بريدًا إلكترونيًا أو رقم هاتف سعوديًا صالحًا.', invalidPhone: 'أدخل رقم هاتف سعوديًا صالحًا.', invalidCity: 'أدخل المدينة.',
+  conflict: 'تغيرت البيانات. ما أدخلته ما زال في النموذج. حدّث البيانات وراجع الإصدار الجديد ثم حاول مجددًا.', noAccess: 'مساحة العمل غير متاحة أو سُحب الوصول إليها. اختر مساحة أخرى مسموحًا بها.',
+  contactUsed: 'وسيلة الاتصال مستخدمة بالفعل. عُد إلى حسابك بدلًا من إنشاء حساب جديد.', rateLimit: 'محاولات كثيرة. حاول لاحقًا.',
+  reviews: 'مراجعة المنشآت', reviewsIntro: 'يُحفظ القرار مع صاحبه وسببه. الموافقة التجريبية لا تنشر المنشأة.', noReviews: 'لا توجد منشآت للمراجعة بعد', review: 'مراجعة', decision: 'القرار', reason: 'سبب القرار', reasonHint: 'اشرح القرار لمالك المنشأة.', approve: 'السماح في البيئة التجريبية', changes: 'طلب تعديلات', suspend: 'إيقاف', saveDecision: 'حفظ القرار', decisionSaved: 'تم حفظ القرار',
+  team: 'وصول الفريق', owner: 'المدير', staff: 'موظف', readOnly: 'للعرض فقط', unverified: 'لم يُتحقق من وسيلة الاتصال', selectType: 'اختر نوع المشارك', lostAccess: 'سُحب الوصول', ownerHint: 'سيكون الحساب الحالي مالك المنشأة.',
+};
+export type WorkspaceCopyKey = keyof typeof ru;
+export function workspaceCopy(locale: Locale, key: WorkspaceCopyKey): string { return ({ru,en,ar})[locale][key]; }
+export function workspaceError(locale: Locale, code: string): string {
+  const key: WorkspaceCopyKey = code==='WORKSPACE_CHANGED' ? 'workspaceChanged' : code.includes('CONFLICT') || code.includes('STALE') ? 'conflict'
+    : ['CONTACT_ALREADY_USED','CONTACT_IN_USE','CONTACT_EXISTS','ACCOUNT_EXISTS','LOGIN_CONTACT_EXISTS'].includes(code) ? 'contactUsed'
+    : code.includes('RATE') ? 'rateLimit'
+    : ['AUTH_REQUIRED','FORBIDDEN','WORKSPACE_ACCESS_REVOKED','WORKSPACE_ACCESS_LOST','WORKSPACE_NOT_FOUND','ORGANIZATION_NOT_FOUND','MEMBERSHIP_REVOKED','DEMO_DISABLED'].includes(code) ? 'noAccess'
+    : code.startsWith('INVALID') || code==='VALIDATION_FAILED' ? 'invalid' : 'error';
+  return workspaceCopy(locale,key);
+}

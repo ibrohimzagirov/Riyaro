@@ -3,8 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowDownUp, ArrowLeft, ArrowRight, Bookmark, Check, CheckCircle2, ChevronDown, CircleHelp, Clock3, Copy, Disc3, Filter, Globe2, Layers3, LogOut, MapPin, Package, Search, Settings2, ShieldCheck, ShoppingBag, FileText, MessageSquare, Sparkles, Store, UserRound, UsersRound, Wrench, X, Zap, CarFront, ClipboardCheck, Plus } from 'lucide-react';
 import { normalizeSearch, translate, type Locale } from '@/lib/i18n';
-import { api, ApiError, readLocal, writeLocal } from './client-api';
+import { api, ApiError, readLocal, writeLocal, setApiWorkspace } from './client-api';
 import SellerWorkspace from './SellerWorkspace';
+import RegistrationWorkspace, {WorkspaceSelector} from './RegistrationWorkspace';
+import OrganizationWorkspace, {OperatorReviewWorkspace} from './OrganizationWorkspace';
+import type {Workspace, WorkspaceState, Participant} from '@/lib/workspace-types';
+import {workspaceNavigationCopy} from '@/lib/workspace-navigation-copy';
 import { buyerCopy, type BuyerCopyKey } from '@/lib/buyer-copy';
 import { groupOffers, type ComparisonIdentity } from '@/lib/catalog-comparison';
 import { formatMoney, formatDate, formatNumber, formatOfferCount, formatRelativeDate } from '@/lib/format';
@@ -20,8 +24,10 @@ type Localized = { ar: string; en: string; ru: string };
 type Offer = { id: string; partNumber: string; brand: string; name: Localized; category: string; price: string; currency: 'SAR'; quantity: number | null; stockStatus: 'in_stock' | 'out_of_stock' | 'unknown' | 'preorder'; city: string; storeName: Localized; organizationId: string; checkedAt: string | null; vatIncluded: boolean; comparisonIdentity?: ComparisonIdentity | null; fitment?: FitmentResult };
 type SearchResult = { vehicleId:string|null; vehicleVersion:number|null; city:string|null; status:'general'|'ready'|'ambiguous'|'unsupported'|'unavailable'; resolution:VehicleResolution|null; offers:Offer[]; unknownOffers?:Offer[]; storesForCheck:CheckStore[] };
 type Persona = 'buyer' | 'owner' | 'staff' | 'operator';
-type User = { id: string; name: string; role: Persona; organizationId: string | null };
-type Bootstrap = { user: User | null; demo: boolean; offers: Offer[]; organizations: { id: string; name: Localized; city: string }[]; connector: unknown };
+type User = { id: string; name: string; role: Persona; organizationId: string | null; workspace: Workspace };
+type Bootstrap = { user: User | null; workspaceState:WorkspaceState|null; demo: boolean; offers: Offer[]; organizations: { id: string; name: Localized; city: string }[]; connector: unknown };
+type View = 'catalog'|'saved'|'store'|'cart'|'orders'|'seller'|'messages'|'fitment'|'register'|'organization'|'reviews';
+function workspaceHome(user:User|null):View {const w=user?.workspace;if(!w||w.kind==='personal')return 'catalog';if(w.kind==='operator')return 'reviews';return w.kind==='store'&&w.organizationId?.startsWith('demo-')?'store':'organization';}
 function partIdentity(offer: Offer): string { return JSON.stringify([normalizeSearch(offer.brand), normalizeSearch(offer.partNumber)]); }
 function Mark({ small = false }: { small?: boolean }) { return <span className={`brand-mark ${small ? 'small' : ''}`} aria-hidden="true"><span /><span /><span /></span>; }
 function PartArt({ category, large = false }: { category: string; large?: boolean }) {
@@ -49,13 +55,17 @@ export default function AutopartsApp() {
   const d=(key:Parameters<typeof designCopy>[1])=>designCopy(locale,key);
   const v=(key:VehicleCopyKey)=>vehicleCopy(locale,key);
   const b=(key:BuyerCopyKey)=>buyerCopy(locale,key);
+  const wn=workspaceNavigationCopy(locale);
   const [now,setNow]=useState(()=>Date.now());
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60000);return()=>clearInterval(timer);},[]);
   const searchInputRef=useRef<HTMLInputElement>(null);
   const [data, setData] = useState<Bootstrap | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [view, setView] = useState<'catalog'|'saved'|'store'|'cart'|'orders'|'seller'|'messages'|'fitment'>('catalog');
+  const [view, setView] = useState<View>('catalog');
+  const [workspaceState,setWorkspaceState]=useState<WorkspaceState|null>(null);
+  const [registrationKind,setRegistrationKind]=useState<Participant|undefined>(undefined);
+  const [scopeError,setScopeError]=useState('');
   useEffect(()=>{window.scrollTo({top:0,behavior:'instant'});},[view]);
   const [queryInput, setQueryInput] = useState('');
   const [query, setQuery] = useState('');
@@ -86,16 +96,21 @@ export default function AutopartsApp() {
   const [stockAcknowledged, setStockAcknowledged] = useState(false);
   const updateCart = useCallback((next:Cart)=>setCart(next),[]);
   const resultRef = useRef<HTMLElement>(null);
-  const load = useCallback(async () => {
+  const loadGeneration=useRef(0);
+  const load = useCallback(async (destination?:View|'home') => {
+    const generation=++loadGeneration.current;
     setError(''); setLoading(true);
-    try { setData(await api<Bootstrap>('bootstrap')); }
-    catch (e) { setError(e instanceof ApiError ? e.code : 'loadError'); }
-    finally { setLoading(false); }
+    try {const next=await api<Bootstrap>('bootstrap');if(generation!==loadGeneration.current)return;setApiWorkspace(next.user?.workspace.key??null,next.user?.id??null);setData(next);setWorkspaceState(next.workspaceState);if(destination)setView(destination==='home'?workspaceHome(next.user):destination);}
+    catch (e) {if(generation!==loadGeneration.current)return;setData(null);setWorkspaceState(null);setApiWorkspace(null);setError(e instanceof ApiError ? e.code : 'loadError');}
+    finally { if(generation===loadGeneration.current)setLoading(false); }
   }, []);
-  useEffect(() => { void load(); const stored = readLocal('nurtech.locale'); if (stored === 'ar' || stored === 'en' || stored === 'ru') setLocale(stored); setLocaleReady(true); }, [load]);
+  useEffect(() => { void load('home'); const stored = readLocal('nurtech.locale'); if (stored === 'ar' || stored === 'en' || stored === 'ru') setLocale(stored); setLocaleReady(true); }, [load]);
   useEffect(() => { if (!localeReady) return; document.documentElement.lang = locale; document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr'; writeLocal('nurtech.locale', locale); }, [locale, localeReady]);
-  const accountKey = data?.user?.id ?? 'guest';
-  const eligibleVehicleOwner=Boolean(data?.user&&data.user.role!=='operator');
+  const activeWorkspace=data?.user?.workspace;
+  const personalMode=!activeWorkspace||activeWorkspace.kind==='personal';
+  const accountId=data?.user?.id??'guest';
+  const accountKey=accountId+'.'+(activeWorkspace?.key??'personal');
+  const eligibleVehicleOwner=Boolean(data?.user&&personalMode&&!activeWorkspace?.accessLost&&data.user.role!=='operator');
   const vehicleGarage=useVehicleGarage(accountKey,eligibleVehicleOwner);
   const {garage,activeVehicle}=vehicleGarage;
   const [guestCity,setGuestCity]=useState('');
@@ -146,9 +161,9 @@ export default function AutopartsApp() {
   if(messageDrafts.current.accountId!==accountKey)messageDrafts.current={accountId:accountKey,entries:{}};
   useEffect(()=>{
     let active=true;setCart(null);
-    if(data?.user&&data.user.role!=='operator') void api<{cart:Cart}>('cart').then(r=>{if(active)setCart(r.cart);}).catch(()=>{});
+    if(eligibleVehicleOwner) void api<{cart:Cart}>('cart').then(r=>{if(active)setCart(r.cart);}).catch(()=>{});
     return()=>{active=false;};
-  },[accountKey,data?.user?.role]);
+  },[accountKey,eligibleVehicleOwner]);
   const addOffer = async (offer:Offer, acknowledged=false) => {
     const capturedKey=searchKey;const capturedVehicle=activeVehicle;
     setSelected(null);setCartError('');setCartToast(false);
@@ -166,10 +181,11 @@ export default function AutopartsApp() {
   };
   useEffect(() => {
     setFavoritesReady(false);
-    try { const saved: unknown = JSON.parse(readLocal(`nurtech.saved.${accountKey}`) ?? '[]'); const migrated = Array.isArray(saved) ? [...new Set(saved.filter(x => typeof x === 'string').map(x => { const offer = data?.offers.find(o => o.id === x); return offer ? partIdentity(offer) : x; }))] : []; setFavorites(migrated); if(data) writeLocal(`nurtech.saved.${accountKey}`, JSON.stringify(migrated)); } catch { setFavorites([]); }
+    if(!personalMode){setFavorites([]);setFavoritesReady(true);return;}
+    try { const saved: unknown = JSON.parse(readLocal(`nurtech.saved.${accountId}`) ?? '[]'); const migrated = Array.isArray(saved) ? [...new Set(saved.filter(x => typeof x === 'string').map(x => { const offer = data?.offers.find(o => o.id === x); return offer ? partIdentity(offer) : x; }))] : []; setFavorites(migrated); if(data) writeLocal(`nurtech.saved.${accountId}`, JSON.stringify(migrated)); } catch { setFavorites([]); }
     setFavoritesReady(true);
-  }, [accountKey, data]);
-  const toggleFavorite = (offer: Offer) => { const id=partIdentity(offer); const next = favorites.includes(id) ? favorites.filter(x => x !== id) : [...favorites, id]; setFavorites(next); writeLocal(`nurtech.saved.${accountKey}`, JSON.stringify(next)); };
+  }, [accountKey, data,personalMode]);
+  const toggleFavorite = (offer: Offer) => {if(!eligibleVehicleOwner){setScopeError(data?.user?wn.savePersonal:'');setProfilesOpen(true);return;}const id=partIdentity(offer); const next = favorites.includes(id) ? favorites.filter(x => x !== id) : [...favorites, id]; setFavorites(next); writeLocal(`nurtech.saved.${accountId}`, JSON.stringify(next)); };
   const offers = searchResult?.offers ?? [];
   const categories = ['filters','oils','brakes','engine','electrical','suspension'];
   const categoryLabel = (c: string) => c === 'filters' ? t('filters') : c === 'oils' ? v('oil') : t(c);
@@ -182,35 +198,60 @@ export default function AutopartsApp() {
     return rows;
   }, [offers, query, city, brand, category, stockOnly, sort, view, favorites, now]);
   const reset = () => { setQuery(''); setQueryInput(''); setBrand(''); setCategory(''); setStockOnly(false); };
-  const go = (next: typeof view) => { setView(next);setSelectedOrderId(null);setWorkContext(next==='store'||next==='seller');if(next==='fitment'){setFitmentContext('buyer');setSelectedRequestId(null);} };
+  const go = (next: typeof view) => {if(next==='store'&&activeWorkspace?.kind!=='store'){const stores=workspaceState?.workspaces.filter(w=>w.kind==='store')??[];if(stores.length===1){void switchWorkspace(stores[0].key);return;}if(stores.length>1){setScopeError(wn.chooseStore);setProfilesOpen(true);return;}setRegistrationKind('store');setProfilesOpen(false);setView('register');return;}setView(next);setSelectedOrderId(null);setWorkContext(next==='store'||next==='seller');if(next==='fitment'){setFitmentContext('buyer');setSelectedRequestId(null);} };
   const openOrder=(id:string,context:'buyer'|'seller')=>{setSelectedOrderId(id);setWorkContext(context==='seller');setView(context==='seller'?'seller':'orders');};
   const submitSearch = (e: FormEvent) => { e.preventDefault(); if(!contextReady)return; setQuery(queryInput.trim()); setView('catalog'); };
-  const changeAccount = async (persona: Persona | null) => {
-    setProfileBusy(true); setError('');setGarageOpen(false);setSelected(null);setAckOffer(null);setCheckStore(null);setFitmentSearch(null);
-    try { await api('session', persona ? 'POST' : 'DELETE', persona ? { persona } : undefined);messageDrafts.current={accountId:'switching',entries:{}};setMessageTarget(null);setView('catalog');setWorkContext(false);setContextNotice(null);await load(); setProfilesOpen(false);setCartError('');setCartToast(false);if(!persona||persona==='operator')setPendingOffer(null); if(pendingGarage&&persona&&persona!=='operator'){setView('catalog');}else if(persona==='owner'||persona==='staff'){setView('store');setWorkContext(true);}else setView('catalog'); }
-    catch (e) { setError(e instanceof ApiError ? e.code : 'connectionError'); }
-    finally { setProfileBusy(false); }
+  const clearWorkspaceView=()=>{
+    setGarageOpen(false);setSelected(null);setAckOffer(null);setCheckStore(null);setFitmentSearch(null);
+    setPendingOffer(null);setPendingGarage(false);setCart(null);setCartError('');setCartToast(false);
+    setSelectedOrderId(null);setSelectedRequestId(null);setMessageTarget(null);setContextNotice(null);setCheckSent(false);
+    setScopeError('');messageDrafts.current={accountId:'switching',entries:{}};
   };
+  const switchWorkspace=async(workspaceKey:string,destination?:View)=>{
+    if(profileBusy||cartBusy||messagingBusy)return;
+    setProfileBusy(true);clearWorkspaceView();
+    try{await api('workspaces/switch','POST',{workspaceKey});await load(destination??'home');setProfilesOpen(false);}
+    catch(e){setScopeError(wn.workspaceError);setProfilesOpen(true);}
+    finally{setProfileBusy(false);}
+  };
+  const changeAccount = async (persona: Persona | null) => {
+    setProfileBusy(true);setError('');clearWorkspaceView();
+    try{await api('session',persona?'POST':'DELETE',persona?{persona}:undefined);await load('home');setProfilesOpen(false);}
+    catch(e){setError(e instanceof ApiError?e.code:'connectionError');}
+    finally{setProfileBusy(false);}
+  };
+  const finishRegistration=async()=>{setProfileBusy(true);clearWorkspaceView();try{await load('home');}finally{setProfileBusy(false);}};
+  const startRegistration=(kind?:Participant)=>{setRegistrationKind(kind);setProfilesOpen(false);setView('register');};
   const money = (value:string)=>formatMoney(value,locale);
   const date = (value:string)=>formatDate(value,locale);
   const activeFilters = Boolean(query || brand || category || stockOnly);
   const DirectionArrow = locale === 'ar' ? ArrowLeft : ArrowRight;
   const CatalogTitle = view==='saved' ? 'h1' : 'h2';
-  const sellerArea=workContext&&['store','seller','messages','fitment'].includes(view);
+  const sellerArea=activeWorkspace?.kind==='store';
+  const workArea=Boolean(activeWorkspace&&activeWorkspace.kind!=='personal');
+  const scopeName=activeWorkspace?.organizationId?data?.organizations.find(o=>o.id===activeWorkspace.organizationId)?.name[locale]??activeWorkspace.name:activeWorkspace?.name;
   const positiveFitment=(offer:Offer)=>!activeVehicle||['source_confirmed','seller_confirmed'].includes(offer.fitment?.status??'');
   const requestCheck=(store:CheckStore,part=query)=>{if(!eligibleVehicleOwner){setProfilesOpen(true);return;}setCheckQuery(part);setCheckStore(store);setCheckSent(false);};
-  return <div className={`app-shell buyer-update ${sellerArea?'seller-mode':''}`} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+  return <div className={`app-shell buyer-update ${workArea?'seller-mode':''}`} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
     <div className="demo-strip"><span className="demo-dot"/><strong>{t('demo')}</strong><span>{t('demoNote')}</span></div>
     <header className="site-header"><div className="header-inner"><button className="brand" onClick={()=>go('catalog')} aria-label="NurTech"><Mark/><span><b>NURTECH<span className="brand-period">.</span></b><small>{t('brandSub')}</small></span></button>
-      {!sellerArea&&<nav className="desktop-nav" aria-label={t('catalog')}><button className={view==='catalog'?'active':''} onClick={()=>go('catalog')}>{b('searchNav')}</button><button onClick={()=>openGarage(false)}>{b('vehiclesNav')}</button><button className={view==='saved'?'active':''} onClick={()=>go('saved')}>{t('saved')}{favorites.length>0&&<span className="count-pill">{formatNumber(favorites.length,locale)}</span>}</button><button className={['orders','messages','fitment'].includes(view)?'active':''} onClick={()=>go('orders')}>{b('ordersTab')}{hasUnread&&<span className="reply-dot" aria-label={t('unreadMessages')}/>}</button></nav>}
-      <div className="header-actions">{!sellerArea&&<button className={`header-cart ${view==='cart'?'active':''}`} aria-label={`${t('cart')} · ${cart?.items.length??0}`} onClick={()=>go('cart')}><ShoppingBag size={21}/>{Boolean(cart?.items.length)&&<span>{formatNumber(cart!.items.length,locale)}</span>}</button>}<div className="language-switch" aria-label={t('teamLanguage')}><button lang="ar" onClick={()=>setLocale('ar')} aria-pressed={locale==='ar'}>عربي</button><span/><button lang="en" onClick={()=>setLocale('en')} aria-pressed={locale==='en'}>EN</button></div><button className="account-button" disabled={cartBusy||profileBusy||messagingBusy} aria-label={t(data?.user?.role ?? 'profile')} onClick={()=>setProfilesOpen(true)}><UserRound size={18}/><span>{data?.user ? t(data.user.role) : t('profile')}</span><ChevronDown size={14}/></button></div>
+      {!workArea&&view!=='register'&&<nav className="desktop-nav" aria-label={t('catalog')}><button className={view==='catalog'?'active':''} onClick={()=>go('catalog')}>{b('searchNav')}</button><button onClick={()=>openGarage(false)}>{b('vehiclesNav')}</button><button className={view==='saved'?'active':''} onClick={()=>go('saved')}>{t('saved')}{favorites.length>0&&<span className="count-pill">{formatNumber(favorites.length,locale)}</span>}</button><button className={['orders','messages','fitment'].includes(view)?'active':''} onClick={()=>go('orders')}>{b('ordersTab')}{hasUnread&&<span className="reply-dot" aria-label={t('unreadMessages')}/>}</button></nav>}
+      <div className="header-actions">{!workArea&&view!=='register'&&<button className={`header-cart ${view==='cart'?'active':''}`} aria-label={`${t('cart')} · ${cart?.items.length??0}`} onClick={()=>go('cart')}><ShoppingBag size={21}/>{Boolean(cart?.items.length)&&<span>{formatNumber(cart!.items.length,locale)}</span>}</button>}<div className="language-switch" aria-label={t('teamLanguage')}><button lang="ar" onClick={()=>setLocale('ar')} aria-pressed={locale==='ar'}>عربي</button><span/><button lang="en" onClick={()=>setLocale('en')} aria-pressed={locale==='en'}>EN</button></div><button className="account-button" disabled={cartBusy||profileBusy||messagingBusy} aria-label={wn.account} onClick={()=>setProfilesOpen(true)}><UserRound size={18}/><span>{data?.user ? data.user.name : wn.register}</span><ChevronDown size={14}/></button></div>
     </div></header>
-    {!sellerArea&&<nav className="mobile-nav buyer-nav" aria-label={t('catalog')}><button onClick={()=>go('catalog')} className={view==='catalog'?'active':''}><Search size={18}/>{b('searchNav')}</button><button onClick={()=>openGarage(false)}><CarFront size={18}/>{b('vehiclesNav')}</button><button onClick={()=>go('saved')} className={view==='saved'?'active':''}><Bookmark size={18}/>{t('saved')}</button><button onClick={()=>go('orders')} className={['orders','messages','fitment'].includes(view)?'active':''}><FileText size={18}/>{b('ordersTab')}{hasUnread&&<span className="reply-dot" aria-label={t('unreadMessages')}/>}</button></nav>}
+    {!workArea&&view!=='register'&&<nav className="mobile-nav buyer-nav" aria-label={t('catalog')}><button onClick={()=>go('catalog')} className={view==='catalog'?'active':''}><Search size={18}/>{b('searchNav')}</button><button onClick={()=>openGarage(false)}><CarFront size={18}/>{b('vehiclesNav')}</button><button onClick={()=>go('saved')} className={view==='saved'?'active':''}><Bookmark size={18}/>{t('saved')}</button><button onClick={()=>go('orders')} className={['orders','messages','fitment'].includes(view)?'active':''}><FileText size={18}/>{b('ordersTab')}{hasUnread&&<span className="reply-dot" aria-label={t('unreadMessages')}/>}</button></nav>}
+    {data?.user&&<div className="workspace-scope-bar content-width"><div><small>{wn[activeWorkspace?.kind??'personal']}</small>{activeWorkspace?.organizationId&&<strong>{scopeName}</strong>}</div><div className="workspace-scope-actions">{activeWorkspace?.organizationId&&!activeWorkspace.organizationId.startsWith('demo-')&&<button disabled={profileBusy} className="text-button" onClick={()=>setView('organization')}>{wn.settings}</button>}<button disabled={profileBusy||cartBusy||messagingBusy} className="secondary-button" onClick={()=>setProfilesOpen(true)}>{wn.switch}<ChevronDown size={16}/></button></div></div>}
     <main>
-      {sellerArea&&view!=='store'&&<div className="content-width workspace-return"><button className="secondary-button" onClick={()=>go('store')}><Store size={18}/>{b('storeEntry')}</button><button className="text-button" onClick={()=>go('catalog')}>{b('searchNav')}</button></div>}
-      {!sellerArea&&['orders','messages','fitment'].includes(view)&&<nav className="content-width buyer-request-hub" aria-label={b('contactHub')}><button className={view==='orders'?'active':''} onClick={()=>go('orders')}><FileText size={18}/>{b('ordersTab')}</button><button className={view==='messages'?'active':''} onClick={()=>{setMessageTarget(null);go('messages');}}><MessageSquare size={18}/>{b('messagesTab')}{hasUnread&&<span className="reply-dot" aria-label={t('unreadMessages')}/>}</button><button className={view==='fitment'?'active':''} onClick={()=>go('fitment')}><ClipboardCheck size={18}/>{b('checksTab')}</button></nav>}
+      {profileBusy?<div className="content-width loading-state" role="status">{t('profileBusy')}</div>:<>
+      {activeWorkspace?.accessLost&&<div className="content-width error-box" role="alert">{wn.lost}<button onClick={()=>setProfilesOpen(true)}>{wn.switch}</button></div>}
+      {view==='register'&&<RegistrationWorkspace key={accountId} locale={locale} user={data?.user??null} initialKind={registrationKind} onComplete={finishRegistration} onCancel={()=>setView(workspaceHome(data?.user??null))}/>}
+      {view==='organization'&&<OrganizationWorkspace key={accountKey} locale={locale} onChanged={()=>load()} onBrowseParts={()=>setView('catalog')} onBackToPersonal={()=>void switchWorkspace('personal')} onOpenStore={sellerArea&&activeWorkspace?.status==='active'?()=>setView('store'):undefined}/>}
+      {view==='reviews'&&<OperatorReviewWorkspace locale={locale} onChanged={()=>load()}/>}
+      {workArea&&view==='catalog'&&<div className="content-width organization-search-notice"><p>{wn.browseOnly}</p><button className="secondary-button" onClick={()=>void switchWorkspace('personal')}>{wn.personalAction}</button><button className="text-button" onClick={()=>setView(workspaceHome(data?.user??null))}>{wn.back}</button></div>}
+
+      {sellerArea&&['seller','messages','fitment'].includes(view)&&<div className="content-width workspace-return"><button className="secondary-button" onClick={()=>go('store')}><Store size={18}/>{b('storeEntry')}</button><button className="text-button" onClick={()=>go('catalog')}>{b('searchNav')}</button></div>}
+      {!workArea&&['orders','messages','fitment'].includes(view)&&<nav className="content-width buyer-request-hub" aria-label={b('contactHub')}><button className={view==='orders'?'active':''} onClick={()=>go('orders')}><FileText size={18}/>{b('ordersTab')}</button><button className={view==='messages'?'active':''} onClick={()=>{setMessageTarget(null);go('messages');}}><MessageSquare size={18}/>{b('messagesTab')}{hasUnread&&<span className="reply-dot" aria-label={t('unreadMessages')}/>}</button><button className={view==='fitment'?'active':''} onClick={()=>go('fitment')}><ClipboardCheck size={18}/>{b('checksTab')}</button></nav>}
       {view==='catalog'&&<section className="buyer-search-intro"><div className="content-width"><div className="buyer-search-heading"><div><h1>{b('title')}</h1><p>{b('intro')}</p></div><button className="text-button store-entry" onClick={()=>go('store')}><Store size={17}/>{t('forStores')}<DirectionArrow size={16}/></button></div><form className="search-form buyer-search-form" onSubmit={submitSearch}><Search size={22}/><input ref={searchInputRef} maxLength={200} type="search" aria-label={t('searchLabel')} value={queryInput} onChange={e=>setQueryInput(e.target.value)} placeholder={t('searchPlaceholder')} dir="auto"/><button type="submit" disabled={loading||profileBusy}>{t('search')}<DirectionArrow size={18}/></button></form></div></section>}
-      {(view==='catalog'||view==='saved')&&<>
+      {!workArea&&(view==='catalog'||view==='saved')&&<>
         <section className="content-width vehicle-context buyer-context" aria-label={v('context')}><div className="vehicle-context-choice"><label>{b('vehicleContext')}<select value={activeVehicle?.id??''} disabled={vehicleGarage.busy||cartBusy} onChange={e=>void selectVehicle(e.target.value||null,city).catch(()=>{})}><option value="">{b('withoutVehicle')}</option>{garage?.vehicles.map(vehicle=><option value={vehicle.id} key={vehicle.id}>{vehicle.nickname} · •••• {vehicle.vinLast4}</option>)}</select></label></div><label className="vehicle-context-city">{t('city')}<select value={city} disabled={vehicleGarage.busy||cartBusy} onChange={e=>changeCity(e.target.value)}><option value="">{b('allCities')}</option>{cities.map(item=><option value={item} key={item}>{t(item)}</option>)}</select></label><button className="secondary-button buyer-add-vin" disabled={vehicleGarage.busy||cartBusy} onClick={()=>openGarage(true)}><Plus size={18}/><span>{b('addVinShort')}</span></button></section>
         {vehicleGarage.busy&&<p className="content-width vin-loading" role="status">{v('loading')}</p>}
         {vehicleGarage.error&&<div className="content-width error-box" role="alert">{vehicleError(locale,vehicleGarage.error)}<button onClick={()=>void vehicleGarage.load()}>{v('retry')}</button></div>}
@@ -230,7 +271,7 @@ export default function AutopartsApp() {
                 <header className="comparison-heading">
                   <div className="comparison-art"><PartArt category={part.category}/></div>
                   <div className="comparison-part"><div className="part-brand"><bdi>{part.brand}</bdi><i/>{categoryLabel(part.category)}</div><h3>{part.name[locale]||part.name.en}</h3><div className="part-number"><bdi>{part.partNumber}</bdi><button className="copy-icon" aria-label={t('copy')} onClick={async()=>{try{await navigator.clipboard.writeText(part.partNumber);setCopied(true);setTimeout(()=>setCopied(false),1800);}catch{setSelected(part);}}}><Copy size={16}/></button></div><p className="comparison-spec">{part.comparisonIdentity?<>{d(part.comparisonIdentity.condition==='new'?'conditionNew':part.comparisonIdentity.condition==='used'?'conditionUsed':'conditionReman')} · {d('pack')}: {formatNumber(part.comparisonIdentity.packQuantity,locale)} × {d(part.comparisonIdentity.saleUnit==='set'?'saleSet':'salePiece')}</>:d('unknownSpec')}</p></div>
-                  <button disabled={!favoritesReady} className={`bookmark-button ${favorites.includes(partIdentity(part))?'is-saved':''}`} aria-label={t(favorites.includes(partIdentity(part))?'unsave':'save')} aria-pressed={favorites.includes(partIdentity(part))} onClick={()=>toggleFavorite(part)}><Bookmark size={20} fill={favorites.includes(partIdentity(part))?'currentColor':'none'}/></button>
+                  <button disabled={workArea||!favoritesReady} className={`bookmark-button ${favorites.includes(partIdentity(part))?'is-saved':''}`} aria-label={t(favorites.includes(partIdentity(part))?'unsave':'save')} aria-pressed={favorites.includes(partIdentity(part))} onClick={()=>toggleFavorite(part)}><Bookmark size={20} fill={favorites.includes(partIdentity(part))?'currentColor':'none'}/></button>
                 </header>
                 <div className="comparison-offers">{group.offers.map(o=><article className="comparison-offer" key={o.id} aria-label={o.storeName[locale]||o.storeName.en}>
                   <div className={`vin-fitment-label ${activeVehicle?(o.fitment?.status??'needs_check'):'not_checked'}`}>{activeVehicle?<CheckCircle2 size={17}/>:<CircleHelp size={17}/>}<div><strong>{activeVehicle?v(o.fitment?.status??'needs_check'):b('noFitment')}</strong><small>{activeVehicle?v(o.fitment?.status==='seller_confirmed'?'evidenceSeller':'evidenceDemo'):b('chooseVehicleHint')}</small></div></div><div className="comparison-store"><small className="comparison-label">{t('store')}</small><strong>{o.storeName[locale]||o.storeName.en}</strong><span><MapPin size={14}/>{t(o.city)}</span></div>
@@ -238,27 +279,37 @@ export default function AutopartsApp() {
                   <div className="comparison-stock"><small className="comparison-label">{t('availability')}</small><div className={`stock-line ${o.stockStatus}`}><span className="stock-dot"/>{t(o.stockStatus)}</div><small>{o.quantity!==null? t('stockAmount')+': '+formatNumber(o.quantity,locale):t('unknownAmount')}</small></div>
                   <div className="comparison-freshness"><small className="comparison-label">{d('freshness')}</small><Freshness value={o.checkedAt} locale={locale} now={now}/></div>
                   <div className="comparison-fulfillment"><small className="comparison-label">{d('fulfillment')}</small><strong>{d('toConfirm')}</strong><small>{d('deliveryUnknown')}</small></div>
-                  <div className="comparison-actions"><button className="add-cart-button" disabled={cartBusy||searching||!contextReady||o.stockStatus==='out_of_stock'||!positiveFitment(o)} onClick={()=>void addOffer(o)}><ShoppingBag size={16}/>{t(o.stockStatus==='out_of_stock'?'out_of_stock':'addToCart')}</button><button className="offer-details" onClick={()=>setSelected(o)}>{d('details')}<DirectionArrow size={16}/></button></div>
+                  <div className="comparison-actions"><button className="add-cart-button" disabled={workArea||cartBusy||searching||!contextReady||o.stockStatus==='out_of_stock'||!positiveFitment(o)} onClick={()=>void addOffer(o)}><ShoppingBag size={16}/>{t(o.stockStatus==='out_of_stock'?'out_of_stock':'addToCart')}</button><button className="offer-details" onClick={()=>setSelected(o)}>{d('details')}<DirectionArrow size={16}/></button></div>
                 </article>)}</div>
               </section>;
             })}</div>}
-            {activeVehicle&&Boolean(searchResult?.unknownOffers?.length)&&<details className="buyer-unknown-offers"><summary>{b('unknownTitle')} <span>{formatNumber(searchResult!.unknownOffers!.length,locale)}</span></summary><p>{b('unknownHint')}</p><div>{searchResult!.unknownOffers!.map(offer=><article key={offer.id}><div><strong>{offer.name[locale]||offer.name.en}</strong><bdi>{offer.brand} · {offer.partNumber}</bdi><span>{offer.storeName[locale]} · {t(offer.city)}</span><small>{money(offer.price)} {t('currency')} · {v('needs_check')}</small></div><button className="secondary-button" onClick={()=>requestCheck({id:offer.organizationId,name:offer.storeName,city:offer.city},offer.partNumber)}>{v('requestCheck')}</button></article>)}</div></details>}
+            {activeVehicle&&Boolean(searchResult?.unknownOffers?.length)&&<details className="buyer-unknown-offers"><summary>{b('unknownTitle')} <span>{formatNumber(searchResult!.unknownOffers!.length,locale)}</span></summary><p>{b('unknownHint')}</p><div>{searchResult!.unknownOffers!.map(offer=><article key={offer.id}><div><strong>{offer.name[locale]||offer.name.en}</strong><bdi>{offer.brand} · {offer.partNumber}</bdi><span>{offer.storeName[locale]} · {t(offer.city)}</span><small>{money(offer.price)} {t('currency')} · {v('needs_check')}</small></div><button className="secondary-button" disabled={workArea} onClick={()=>requestCheck({id:offer.organizationId,name:offer.storeName,city:offer.city},offer.partNumber)}>{v('requestCheck')}</button></article>)}</div></details>}
           </div></div>
-          {searchResult&&<section className="vin-check-stores"><div><h2>{activeVehicle?v('checkStores'):b('checkStoresGeneral')}</h2><p>{activeVehicle?v('checkStoresHint'):b('checkStoresGeneralHint')}</p></div>{checkSent&&<div className="notice" role="status">{b('requestSent')}<button className="text-button" onClick={()=>go('fitment')}>{v('myChecks')}</button></div>}<div className="vin-store-grid">{searchResult.storesForCheck.map(store=><article key={store.id}><Store size={23}/><div><h3>{store.name[locale]||store.name.en}</h3><p>{t(store.city)}</p><small>{activeVehicle?v('needs_check'):b('noFitment')}</small></div><button className="secondary-button" onClick={()=>requestCheck(store)}>{activeVehicle?v('requestCheck'):b('requestPart')}</button></article>)}</div>{!searchResult.storesForCheck.length&&<p>{v('noCheckStores')}</p>}</section>}
+          {searchResult&&<section className="vin-check-stores"><div><h2>{activeVehicle?v('checkStores'):b('checkStoresGeneral')}</h2><p>{activeVehicle?v('checkStoresHint'):b('checkStoresGeneralHint')}</p></div>{checkSent&&<div className="notice" role="status">{b('requestSent')}<button className="text-button" onClick={()=>go('fitment')}>{v('myChecks')}</button></div>}<div className="vin-store-grid">{searchResult.storesForCheck.map(store=><article key={store.id}><Store size={23}/><div><h3>{store.name[locale]||store.name.en}</h3><p>{t(store.city)}</p><small>{activeVehicle?v('needs_check'):b('noFitment')}</small></div><button className="secondary-button" disabled={workArea} onClick={()=>requestCheck(store)}>{activeVehicle?v('requestCheck'):b('requestPart')}</button></article>)}</div>{!searchResult.storesForCheck.length&&<p>{v('noCheckStores')}</p>}</section>}
           </section>}
       {view==='fitment'&&<FitmentWorkspace key={`${accountKey}.${fitmentContext}`} locale={locale} user={data?.user??null} initialContext={fitmentContext} initialRequestId={selectedRequestId} onOpenOrder={id=>openOrder(id,fitmentContext)} onChooseAccount={()=>setProfilesOpen(true)} onBrowse={()=>{setSearchRevision(n=>n+1);go('catalog');}}/>}
 
-      {view==='store'&&<SellerWorkspace key={accountKey} user={data?.user??null} locale={locale} onChooseAccount={()=>setProfilesOpen(true)} onOpenOrder={(id:string)=>openOrder(id,'seller')} onOpenFitment={(id?:string)=>{setSelectedRequestId(id??null);setFitmentContext('seller');setWorkContext(true);setView('fitment');}} onOpenMessages={()=>{setMessageTarget(null);setWorkContext(true);setView('messages');}} onBackToBuyer={()=>go('catalog')}/> }
+      {view==='store'&&<SellerWorkspace key={accountKey} user={data?.user??null} locale={locale} onChooseAccount={()=>setProfilesOpen(true)} onOpenOrder={(id:string)=>openOrder(id,'seller')} onOpenFitment={(id?:string)=>{setSelectedRequestId(id??null);setFitmentContext('seller');setWorkContext(true);setView('fitment');}} onOpenMessages={()=>{setMessageTarget(null);setWorkContext(true);setView('messages');}} onBackToBuyer={()=>void switchWorkspace('personal')}/> }
       {(view==='cart'||view==='orders'||view==='seller')&&<TradingWorkspace key={`${accountKey}.${view}`} user={data?.user??null} locale={locale} mode={view} initialOrderId={selectedOrderId} onCartChange={updateCart} onBrowse={()=>go('catalog')} onOrders={()=>go('orders')} onChooseAccount={()=>setProfilesOpen(true)} onOpenConversation={(orderId,context)=>{setMessageTarget({orderId,context});setWorkContext(context==='seller');setView('messages');}}/>}
       {view==='messages'&&<MessagesWorkspace key={`${accountKey}.${sellerArea?'seller':'buyer'}`} initialContext={sellerArea?'seller':'buyer'} locale={locale} user={data?.user??null} target={messageTarget} onSelect={setMessageTarget} drafts={messageDrafts} onChooseAccount={()=>setProfilesOpen(true)} onOrders={context=>go(context==='seller'?'seller':'orders')} onBusy={setMessagingBusy}/>}
+      </>}
     </main>
     <footer className="site-footer content-width"><div><div className="footer-brand"><Mark small/><b>NURTECH.</b></div><p>{t('footerText')}</p></div><div className="footer-meta"><span>{t('footerNote')}</span><button className="store-entry" onClick={()=>go('store')}><Store size={16}/>{b('storeEntry')}</button><button onClick={()=>setLocale(locale==='ru'?'ar':'ru')}><Globe2 size={15}/>{t('teamPreview')} · {locale==='ru'?'العربية':'RU'}</button></div></footer>
     {cartToast&&<div className="toast cart-toast" role="status"><CheckCircle2 size={18}/><span>{t('addedToCart')}</span><button onClick={()=>{go('cart');setCartToast(false);}}>{t('goCart')}<DirectionArrow size={16}/></button></div>}
     {copied&&<div className="toast" role="status"><Check size={16}/>{t('copied')}</div>}
     {garageOpen&&garage&&<VehicleWorkspace key={accountKey} locale={locale} garage={garage} busy={vehicleGarage.busy} initialAdd={garageAdd} onClose={()=>setGarageOpen(false)} onRefresh={vehicleGarage.load} onSelect={selectVehicle}/>}
     {checkStore&&contextReady&&<FitmentRequestModal key={`${activeVehicle?.id??'general'}.${activeVehicle?.version??0}.${city}.${checkStore.id}`} locale={locale} vehicle={activeVehicle??null} city={city||checkStore.city} store={checkStore} query={checkQuery} category={category} onClose={()=>setCheckStore(null)} onSent={()=>{setCheckStore(null);setCheckSent(true);}}/>}
-    {selected&&contextReady&&searchResult&&<Modal closeLabel={t('close')} title={selected.name[locale]||selected.name.en} close={()=>setSelected(null)}><div className="detail-hero"><PartArt category={selected.category}/><div><span className="part-brand">{selected.brand}</span><div className="detail-price"><bdi>{money(selected.price)}</bdi><small>{t('currency')}</small></div><p>{t(selected.vatIncluded?'vat':'vatNotSpecified')}</p></div></div><div className="notice compact"><Sparkles size={17}/>{t('sampleHint')}</div><dl className="detail-list"><div><dt>{t('partNumber')}</dt><dd><bdi>{selected.partNumber}</bdi><button className="copy-icon" onClick={async()=>{try{await navigator.clipboard.writeText(selected.partNumber);setCopied(true);setTimeout(()=>setCopied(false),1800);}catch{}}} aria-label={t('copy')}><Copy size={15}/></button></dd></div><div><dt>{t('store')}</dt><dd>{selected.storeName[locale]}</dd></div><div><dt>{t('city')}</dt><dd>{t(selected.city)}</dd></div><div><dt>{t('availability')}</dt><dd>{t(selected.stockStatus)}</dd></div><div><dt>{t('stockAmount')}</dt><dd>{selected.quantity===null?t('unknownAmount'):formatNumber(selected.quantity,locale)}</dd></div><div><dt>{t('checked')}</dt><dd><Freshness value={selected.checkedAt} locale={locale} now={now}/></dd></div><div><dt>{d('fulfillment')}</dt><dd>{d('toConfirm')}</dd></div><div><dt>{d('deliveryUnknown')}</dt><dd>{d('toConfirm')}</dd></div></dl><div className={`vin-fitment-detail ${selected.fitment?.status??'needs_check'}`}><strong>{activeVehicle?v(selected.fitment?.status??'needs_check'):b('noFitment')}</strong><p>{activeVehicle?v(selected.fitment?.status==='seller_confirmed'?'evidenceSeller':'evidenceDemo'):b('generalCart')}</p>{selected.fitment?.evidence.map(evidence=><p key={evidence.id}><small>{evidence.authorName??v('sourceData')} · {formatDate(evidence.checkedAt,locale)} · <bdi>{evidence.dataVersion}</bdi></small></p>)}</div><p className="detail-caution"><CircleHelp size={18}/>{v('evidenceCaution')}</p><button className="primary-button full" disabled={cartBusy||searching||selected.stockStatus==='out_of_stock'||!positiveFitment(selected)} onClick={()=>void addOffer(selected)}><ShoppingBag size={18}/>{t(selected.stockStatus==='out_of_stock'?'out_of_stock':'addToCart')}</button><button className="secondary-button full detail-save" onClick={()=>toggleFavorite(selected)}><Bookmark size={18}/>{t(favorites.includes(partIdentity(selected))?'unsave':'save')}</button></Modal>}
+    {selected&&contextReady&&searchResult&&<Modal closeLabel={t('close')} title={selected.name[locale]||selected.name.en} close={()=>setSelected(null)}><div className="detail-hero"><PartArt category={selected.category}/><div><span className="part-brand">{selected.brand}</span><div className="detail-price"><bdi>{money(selected.price)}</bdi><small>{t('currency')}</small></div><p>{t(selected.vatIncluded?'vat':'vatNotSpecified')}</p></div></div><div className="notice compact"><Sparkles size={17}/>{t('sampleHint')}</div><dl className="detail-list"><div><dt>{t('partNumber')}</dt><dd><bdi>{selected.partNumber}</bdi><button className="copy-icon" onClick={async()=>{try{await navigator.clipboard.writeText(selected.partNumber);setCopied(true);setTimeout(()=>setCopied(false),1800);}catch{}}} aria-label={t('copy')}><Copy size={15}/></button></dd></div><div><dt>{t('store')}</dt><dd>{selected.storeName[locale]}</dd></div><div><dt>{t('city')}</dt><dd>{t(selected.city)}</dd></div><div><dt>{t('availability')}</dt><dd>{t(selected.stockStatus)}</dd></div><div><dt>{t('stockAmount')}</dt><dd>{selected.quantity===null?t('unknownAmount'):formatNumber(selected.quantity,locale)}</dd></div><div><dt>{t('checked')}</dt><dd><Freshness value={selected.checkedAt} locale={locale} now={now}/></dd></div><div><dt>{d('fulfillment')}</dt><dd>{d('toConfirm')}</dd></div><div><dt>{d('deliveryUnknown')}</dt><dd>{d('toConfirm')}</dd></div></dl><div className={`vin-fitment-detail ${selected.fitment?.status??'needs_check'}`}><strong>{activeVehicle?v(selected.fitment?.status??'needs_check'):b('noFitment')}</strong><p>{activeVehicle?v(selected.fitment?.status==='seller_confirmed'?'evidenceSeller':'evidenceDemo'):b('generalCart')}</p>{selected.fitment?.evidence.map(evidence=><p key={evidence.id}><small>{evidence.authorName??v('sourceData')} · {formatDate(evidence.checkedAt,locale)} · <bdi>{evidence.dataVersion}</bdi></small></p>)}</div><p className="detail-caution"><CircleHelp size={18}/>{v('evidenceCaution')}</p><button className="primary-button full" disabled={workArea||cartBusy||searching||selected.stockStatus==='out_of_stock'||!positiveFitment(selected)} onClick={()=>void addOffer(selected)}><ShoppingBag size={18}/>{t(selected.stockStatus==='out_of_stock'?'out_of_stock':'addToCart')}</button><button className="secondary-button full detail-save" disabled={workArea} onClick={()=>toggleFavorite(selected)}><Bookmark size={18}/>{t(favorites.includes(partIdentity(selected))?'unsave':'save')}</button></Modal>}
     {ackOffer&&contextReady&&searchResult&&<Modal closeLabel={t('close')} title={t('addUnknownTitle')} close={()=>{if(!cartBusy)setAckOffer(null);}}><p className="modal-description">{ackOffer.name[locale]} · <bdi>{ackOffer.partNumber}</bdi></p><div className="notice">{t(ackOffer.stockStatus)} — {t('unknownStock')}</div>{cartError&&<div className="error-box" role="alert">{vehicleError(locale,cartError)}</div>}<label className="checkbox-label availability-check"><input type="checkbox" checked={stockAcknowledged} onChange={e=>setStockAcknowledged(e.target.checked)}/><span>{t('acknowledgeStock')}</span></label><button className="primary-button full" disabled={!stockAcknowledged||cartBusy} onClick={()=>void addOffer(ackOffer,true)}><ShoppingBag size={18}/>{t(cartBusy?'actionBusy':'addToCart')}</button></Modal>}
-    {profilesOpen&&<Modal closeLabel={t('close')} title={t('profileTitle')} close={()=>{if(!profileBusy){setProfilesOpen(false);setPendingOffer(null);setPendingGarage(false);}}}><p className="modal-description">{t('profileText')}</p>{pendingOffer&&<div className="notice">{t('pendingCart')} <bdi>{pendingOffer.partNumber}</bdi></div>}{error&&<div className="error-box" role="alert">{t(error)}</div>}<div className="persona-list">{(['buyer','owner','staff','operator'] as Persona[]).map(persona=><button disabled={profileBusy} onClick={()=>void changeAccount(persona)} className={`persona ${data?.user?.role===persona?'current':''}`} key={persona}><span className="persona-icon">{persona==='buyer'?<UserRound/>:persona==='owner'?<Store/>:persona==='staff'?<UsersRound/>:<ShieldCheck/>}</span><span><b>{t(persona)}</b><small>{t(`${persona}Hint`)}</small></span>{data?.user?.role===persona?<CheckCircle2 size={20}/>:<DirectionArrow size={19}/>}</button>)}</div>{profileBusy&&<p role="status">{t('profileBusy')}</p>}{data?.user&&<button className="logout-button" disabled={profileBusy} onClick={()=>void changeAccount(null)}><LogOut size={16}/>{t('logout')}</button>}</Modal>}
+    {profilesOpen&&<Modal closeLabel={t('close')} title={wn.account} close={()=>{if(!profileBusy){setProfilesOpen(false);setPendingOffer(null);setPendingGarage(false);setScopeError('');}}}>
+      <p className="modal-description">{wn.profileHint}</p>
+      {scopeError&&<div className="error-box" role="alert">{scopeError}</div>}
+      {error&&<div className="error-box" role="alert">{t(error)}</div>}
+      {workspaceState?<WorkspaceSelector locale={locale} state={workspaceState} busy={profileBusy} onSelect={key=>void switchWorkspace(key)} onCreateOrganization={()=>startRegistration('store')}/>:<button className="primary-button full" onClick={()=>startRegistration()}>{wn.register}</button>}
+      {workspaceState?.account.initialPath&&<p className="notice">{wn.demoExitNotice}</p>}
+      <details className="demo-profile-details"><summary>{wn.demoProfiles}</summary><p>{t('profileText')}</p><div className="persona-list">{(['buyer','owner','staff','operator'] as Persona[]).map(persona=><button disabled={profileBusy} onClick={()=>void changeAccount(persona)} className="persona" key={persona}><span className="persona-icon">{persona==='buyer'?<UserRound/>:persona==='owner'?<Store/>:persona==='staff'?<UsersRound/>:<ShieldCheck/>}</span><span><b>{t(persona)}</b><small>{t(`${persona}Hint`)}</small></span><DirectionArrow size={19}/></button>)}</div></details>
+      {profileBusy&&<p role="status">{t('profileBusy')}</p>}
+      {data?.user&&<button className="logout-button" disabled={profileBusy} onClick={()=>void changeAccount(null)}><LogOut size={16}/>{t('logout')}</button>}
+    </Modal>}
   </div>;
 }

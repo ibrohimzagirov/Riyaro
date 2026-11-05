@@ -1,3 +1,5 @@
+import {WorkspaceError,workspaceIdentity,readWorkspaceState,workspaceRoute,registerLocalAccount} from './workspaces';
+import type {Workspace} from './workspace-types';
 import {sellerRoute,SellerError} from './seller';
 import { vehicleRoute, VehicleError } from './vehicles';
 import { fixtureComparison } from './catalog-comparison';
@@ -9,7 +11,7 @@ import { tradingRoute, TradingError } from './trading';
 import { messagingRoute, MessagingError } from './messaging';
 import { sampleRecords, validateConnectorRecords, type ConnectorRecord } from './connector';
 
-export type DemoUser = { id: string; name: string; role: 'buyer' | 'owner' | 'staff' | 'operator'; organizationId: string | null };
+export type DemoUser = { id: string; name: string; role: 'buyer' | 'owner' | 'staff' | 'operator'; organizationId: string | null; workspace: Workspace };
 const COOKIE = 'nurtech_local_session';
 const SESSION_SECONDS = 8 * 60 * 60;
 const MAX_BODY = 256 * 1024;
@@ -44,7 +46,11 @@ function requireLocalDemo(request: Request): void {
     if (request.headers.get('origin') !== externalOrigin) throw new ApiError('INVALID_ORIGIN', 403);
   }
 }
-async function body(request: Request): Promise<Record<string, unknown>> {
+const parsedBodies=new WeakMap<Request,Promise<Record<string,unknown>>>();
+// Route handlers receive decoded segments from Next. Authorization must use those exact segments.
+const canonicalPaths=new WeakMap<Request,readonly string[]>();
+async function body(request:Request):Promise<Record<string,unknown>>{let parsed=parsedBodies.get(request);if(!parsed){parsed=parseBody(request);parsedBodies.set(request,parsed);}return parsed;}
+async function parseBody(request: Request): Promise<Record<string, unknown>> {
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) throw new ApiError('INVALID_JSON', 400);
   if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY) throw new ApiError('BODY_TOO_LARGE', 413);
   const reader = request.body?.getReader();
@@ -72,11 +78,59 @@ function tokenHash(request: Request): string | null {
   return createHash('sha256').update(raw).digest('hex');
 }
 async function currentUser(request: Request, client?: PoolClient, lock = false): Promise<DemoUser | null> {
-  const hash = tokenHash(request);
-  if (!hash) return null;
-  const result = await (client ?? pool).query(`SELECT u.id,u.name,u.role,u.organization_id AS "organizationId" FROM sessions s JOIN demo_users u ON u.id=s.user_id
-    WHERE s.token_hash=$1 AND s.expires_at>now() AND u.enabled=true ${lock ? 'FOR SHARE OF u, s' : ''}`, [hash]);
-  return result.rows[0] ?? null;
+  const identity=await workspaceIdentity(tokenHash(request),client,lock);
+  if(!identity)return null;
+  const user=identity.user;
+  const expectedAccount=request.headers.get('x-nurtech-account');
+  if(expectedAccount&&expectedAccount!==user.id)throw new WorkspaceError('WORKSPACE_CHANGED',409);
+  const expected=request.headers.get('x-nurtech-workspace');
+  if(expected&&expected!==user.workspace.key)throw new WorkspaceError('WORKSPACE_CHANGED',409);
+  await authorizeLegacyRequest(request,user,client);
+  return user;
+}
+/** Enforce workspace boundaries inside the same transaction that holds live session and membership locks. */
+async function authorizeLegacyRequest(request:Request,user:DemoUser,client?:PoolClient){
+ const url=new URL(request.url),path=canonicalPaths.get(request);
+ if(!path)throw new ApiError('NOT_FOUND',404);
+ const route=path.join('/');
+ const mode=user.workspace.kind;
+ const input=['GET','HEAD'].includes(request.method)?{}:await body(request);
+ const deny=()=>{throw new WorkspaceError('WORKSPACE_REQUIRED',403);};
+ const need=(permission:string)=>{if(!user.workspace.permissions.includes(permission))throw new WorkspaceError('FORBIDDEN',403);};
+ if(route==='fitment/search'){
+  if(mode!=='personal'&&input.vehicleId)deny();
+  return;
+ }
+ if(mode==='workshop')deny();
+ if(mode!=='store')return;
+ if(path[0]==='cart'||path[0]==='vehicles'||path[0]==='vehicle-context')deny();
+ if(path[0]==='store'){need(request.method==='GET'?'seller.inventory':'organization.manage');return;}
+ if(path[0]==='connector'){need('seller.connector');return;}
+ if(path[0]==='inbox'||(path[0]==='orders'&&path[2]==='messages')){
+  need('seller.messages');const context=request.method==='GET'?url.searchParams.get('context'):input.context;
+  if(context==='buyer')deny();return;
+ }
+ if(path[0]==='fitment'){
+  need('seller.orders');if(request.method==='GET'&&path.length===2&&url.searchParams.get('context')==='seller')return;
+  if(request.method==='GET'&&path.length===3){const own=(await (client??pool).query('SELECT 1 FROM fitment_requests WHERE id=$1 AND organization_id=$2',[path[2],user.organizationId])).rowCount;if(!own)throw new WorkspaceError('REQUEST_NOT_FOUND',404);return;}
+  if(request.method==='POST'&&path.length===4&&path[3]==='reply')return;deny();
+ }
+ if(path[0]==='orders'){
+  need('seller.orders');
+  if(path.length===1){if(request.method!=='GET'||url.searchParams.get('view')!=='seller')deny();return;}
+  if(request.method!=='GET'&&!['quote','confirm','reject'].includes(path[2]))deny();
+  const own=(await (client??pool).query('SELECT 1 FROM trade_orders WHERE id=$1 AND organization_id=$2',[path[1],user.organizationId])).rowCount;
+  if(!own)throw new WorkspaceError('ORDER_NOT_FOUND',404);return;
+ }
+ if(path[0]==='seller'){
+  need(path[1]==='inventory'?'seller.inventory':'seller.orders');
+  if(path[1]==='dashboard')need('seller.inventory');
+  if(path[1]==='issues'){
+   if(request.method==='GET'&&url.searchParams.get('context')==='buyer')deny();
+   if(request.method==='POST'&&(path.length===2||input.context==='buyer'))deny();
+  }
+  if(path[1]==='orders'&&request.method==='GET'&&url.searchParams.get('context')==='buyer')deny();
+ }
 }
 async function requireOwner(request: Request, client?: PoolClient, lock = false): Promise<DemoUser & { organizationId: string }> {
   const user = await currentUser(request, client, lock);
@@ -163,19 +217,37 @@ async function applyPreview(request: Request, previewId: string) {
   finally { client.release(); }
 }
 
+async function establishSession(request:Request,userId:string,workspaceKey:string):Promise<Response>{
+ const raw=randomBytes(32).toString('hex'),hash=createHash('sha256').update(raw).digest('hex');const previous=tokenHash(request);const client=await pool.connect();
+ try{await client.query('BEGIN');const allowed=(await client.query('SELECT id FROM demo_users WHERE id=$1 AND enabled=true FOR SHARE',[userId])).rowCount;if(!allowed)throw new ApiError('ACCOUNT_DISABLED',403);
+ if(previous)await client.query('DELETE FROM sessions WHERE token_hash=$1',[previous]);
+ await client.query('DELETE FROM sessions WHERE expires_at<=now()');
+ await client.query("INSERT INTO sessions(token_hash,user_id,workspace_key,expires_at) VALUES($1,$2,$3,now()+$4::integer*interval '1 second')",[hash,userId,workspaceKey,SESSION_SECONDS]);
+ const identity=await workspaceIdentity(hash,client,false,true);const state=await readWorkspaceState(hash,client);await client.query('COMMIT');return json({user:identity!.user,...state},200,{'set-cookie':cookie(raw,request)});
+ }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
+}
+
 export async function handleRequest(request: Request, path: string[]): Promise<Response> {
+  canonicalPaths.set(request,[...path]);
   try {
     requireLocalDemo(request);
     const route = path.join('/');
+    if(path[0]==='workspaces')return json(await workspaceRoute(request,path,request.method==='GET'?{}:await body(request),tokenHash(request)));
+    if(route==='registration'&&request.method==='POST'){
+      const registered=await registerLocalAccount(await body(request),tokenHash(request));
+      return await establishSession(request,registered.userId,registered.workspaceKey);
+    }
     if(path[0]==='seller')return json(await sellerRoute(request,path,{body,currentUser}));
     if(['vehicles','vehicle-context','fitment'].includes(path[0])) return json(await vehicleRoute(request,path,{body,currentUser}));
     if (path[0] === 'inbox' || (path[0] === 'orders' && path[2] === 'messages')) return json(await messagingRoute(request, path, { body, currentUser }));
     if (['cart', 'orders'].includes(path[0])) return json(await tradingRoute(request, path, { body, currentUser }));
     if (request.method === 'GET' && route === 'bootstrap') {
-      const user = await currentUser(request);
-      const offers = (await pool.query(offerSelect + ' WHERE f.is_fixture=true AND f.published=true AND o.restricted=false ORDER BY f.id')).rows;
-      const organizations = (await pool.query('SELECT id,name,city,true AS demo FROM organizations WHERE restricted=false ORDER BY id')).rows;
-      return json({ user, demo: true, offers: offers.map(offer => ({...offer, comparisonIdentity: fixtureComparison(offer)})), organizations, connector: user?.role === 'owner' && user.organizationId ? await connectorSummary(user.organizationId) : null });
+      const identity=await workspaceIdentity(tokenHash(request),undefined,false,true);
+      const user=identity?.user??null;
+      const workspaceState=user?await readWorkspaceState(tokenHash(request)):null;
+      const offers = (await pool.query(offerSelect + ' WHERE f.is_fixture=true AND f.published=true AND o.restricted=false AND o.public_listing=true ORDER BY f.id')).rows;
+      const organizations = (await pool.query('SELECT id,name,city,true AS demo FROM organizations WHERE restricted=false AND public_listing=true ORDER BY id')).rows;
+      return json({ user, workspaceState, demo: true, offers: offers.map(offer => ({...offer, comparisonIdentity: fixtureComparison(offer)})), organizations, connector: user?.role === 'owner' && !user.workspace.accessLost && user.workspace.permissions.includes('seller.connector') && user.organizationId ? await connectorSummary(user.organizationId) : null });
     }
     if (route === 'session' && request.method === 'POST') {
       const input = await body(request);
@@ -184,19 +256,8 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
       const id = personas[input.persona as keyof typeof personas];
       const user = (await pool.query('SELECT id,name,role,organization_id AS "organizationId" FROM demo_users WHERE id=$1 AND enabled=true', [id])).rows[0];
       if (!user) throw new ApiError('ACCOUNT_DISABLED', 403);
-      const raw = randomBytes(32).toString('hex');
-      const hash = createHash('sha256').update(raw).digest('hex');
-      const previous = tokenHash(request);
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-        if (previous) await client.query('DELETE FROM sessions WHERE token_hash=$1', [previous]);
-        await client.query('DELETE FROM sessions WHERE expires_at<=now()');
-        await client.query('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+$3::integer*interval \'1 second\')', [hash, user.id, SESSION_SECONDS]);
-        await client.query('COMMIT');
-      } catch (error) { await client.query('ROLLBACK'); throw error; }
-      finally { client.release(); }
-      return json({ user }, 200, { 'set-cookie': cookie(raw, request) });
+      const workspaceKey=input.persona==='operator'?'operator':input.persona==='owner'?'membership-demo-owner':input.persona==='staff'?'membership-demo-staff':'personal';
+      return await establishSession(request,user.id,workspaceKey);
     }
     if (route === 'session' && request.method === 'DELETE') {
       const hash = tokenHash(request);
@@ -220,6 +281,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
       try {
         await client.query('BEGIN');
         const user = await requireOwner(request, client, true);
+        if((await client.query('SELECT created_by FROM organizations WHERE id=$1',[user.organizationId])).rows[0]?.created_by)throw new WorkspaceError('USE_ORGANIZATION_PROFILE',409);
         await client.query('UPDATE store_drafts SET name=$1,city=$2,public_phone=$3,description=$4,updated_at=now() WHERE organization_id=$5', [String(input.name).trim(), String(input.city).trim(), String(input.publicPhone).trim() ? parsePhoneNumberFromString(String(input.publicPhone), 'SA')!.number : '', input.description, user.organizationId]);
         await client.query('INSERT INTO audit_events(id,user_id,organization_id,action,entity_id) VALUES($1,$2,$3,$4,$5)', [randomUUID(), user.id, user.organizationId, 'store_draft_saved', 'draft-' + user.organizationId]);
         await client.query('COMMIT');
@@ -256,6 +318,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
     }
     throw new ApiError('NOT_FOUND', 404);
   } catch (error) {
+    if(error instanceof WorkspaceError)return json({error:{code:error.code,...(error.fields?{fields:error.fields}:{}),...(error.details?{details:error.details}:{})}},error.status);
     if(error instanceof SellerError)return json({error:{code:error.code}},error.status);
     if(error instanceof VehicleError) return json({error:{code:error.code,...(error.details?{details:error.details}:{})}},error.status);
     if (error instanceof MessagingError) return json({ error: { code: error.code } }, error.status);

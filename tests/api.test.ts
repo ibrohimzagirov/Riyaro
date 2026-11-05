@@ -83,6 +83,7 @@ after(async () => {
     await pool.query('DELETE FROM vehicle_contexts WHERE owner_id = ANY($1::text[])', [tradingActorIds]);
     await pool.query('DELETE FROM fitment_requests WHERE buyer_id = ANY($1::text[])', [tradingActorIds]);
     await pool.query('DELETE FROM vehicles WHERE id = ANY($1::text[])', [tradingVehicleIds]);
+    await pool.query('DELETE FROM organization_memberships WHERE user_id = ANY($1::text[])', [tradingActorIds]);
     await pool.query('DELETE FROM demo_users WHERE id = ANY($1::text[])', [tradingActorIds]);
     await pool.query('DELETE FROM import_runs WHERE preview_id = ANY($1::text[])', [previewIds]);
     await pool.query('DELETE FROM connector_previews WHERE id = ANY($1::text[])', [previewIds]);
@@ -290,8 +291,18 @@ async function tradingActor(role: 'buyer' | 'owner' | 'staff' | 'operator' = 'bu
   const token = randomBytes(32).toString('hex');
   await pool.query('INSERT INTO demo_users(id,name,role,organization_id) VALUES($1,$2,$3,$4)', [id, 'Synthetic QA person', role, organizationId]);
   tradingActorIds.push(id);
-  await pool.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')", [createHash('sha256').update(token).digest('hex'), id]);
+  // Each browser session has an explicit mode. A store account keeps a separate
+  // personal session so these tests never silently switch mode for API requests.
+  const membershipId = organizationId ? `membership-${id}` : null;
+  if (membershipId) await pool.query("INSERT INTO organization_memberships(id,user_id,organization_id,activity,role,permissions,legacy_bound) VALUES($1,$2,$3,'store',$4,$5,true)", [membershipId, id, organizationId, role, role === 'owner' ? ['organization.manage','team.manage','seller.orders','seller.inventory','seller.messages','seller.connector'] : ['seller.orders','seller.inventory','seller.messages']]);
+  await pool.query("INSERT INTO sessions(token_hash,user_id,expires_at,workspace_key) VALUES($1,$2,now()+interval '1 hour',$3)", [createHash('sha256').update(token).digest('hex'), id, role === 'operator' ? 'operator' : 'personal']);
   const cookie = `nurtech_local_session=${token}`;
+  let storeCookie = '';
+  if (membershipId) {
+    const storeToken = randomBytes(32).toString('hex');
+    await pool.query("INSERT INTO sessions(token_hash,user_id,expires_at,workspace_key) VALUES($1,$2,now()+interval '1 hour',$3)", [createHash('sha256').update(storeToken).digest('hex'), id, membershipId]);
+    storeCookie = `nurtech_local_session=${storeToken}`;
+  }
   // Operators remain ineligible for the buyer garage and are used only by ACL tests.
   if (role !== 'operator') {
     const result = await request('POST', 'vehicles', { vin: 'ZZZ00000000000001', nickname: 'Synthetic QA vehicle' }, cookie);
@@ -302,7 +313,7 @@ async function tradingActor(role: 'buyer' | 'owner' | 'staff' | 'operator' = 'bu
     tradingVehicleIds.push(vehicle.id);
     tradingVehicles.set(cookie, { vehicleId: vehicle.id, vehicleVersion: vehicle.version });
   }
-  return { id, cookie };
+  return { id, cookie, storeCookie, membershipId };
 }
 async function getCart(cookie: string) {
   const result = await request('GET', 'cart', undefined, cookie);
@@ -458,7 +469,8 @@ test('personal orders, store queues and another buyer are isolated', async () =>
   const order = await placeOrder(person.cookie, 'fixture-2');
   const personal = await request('GET', 'orders', undefined, person.cookie);
   assert.ok(personal.payload.orders.some((row: {id: string}) => row.id === order.id));
-  const queue = await request('GET', 'orders?view=seller', undefined, person.cookie);
+  assert.equal((await request('GET', 'orders?view=seller', undefined, person.cookie)).response.status, 403);
+  const queue = await request('GET', 'orders?view=seller', undefined, person.storeCookie);
   assert.equal(queue.response.status, 200);
   assert.equal(queue.payload.orders.some((row: {id: string}) => row.id === order.id), false);
   assert.equal((await request('GET', `orders/${order.id}`, undefined, stranger.cookie)).response.status, 404);
@@ -564,7 +576,9 @@ test('inactive users and revoked seller roles lose the next order action', async
   assert.equal((await request('GET', `orders/${order.id}`, undefined, person.cookie)).response.status, 401);
   assert.equal((await orderAction(person.cookie, order.id, 'cancel', 1, { reason: 'Test' })).response.status, 401);
   await pool.query("UPDATE demo_users SET role='buyer',organization_id=NULL WHERE id=$1", [seller.id]);
-  assert.equal((await orderAction(seller.cookie, order.id, 'confirm', 1)).response.status, 404);
+  const revoked = await orderAction(seller.storeCookie, order.id, 'confirm', 1);
+  assert.equal(revoked.response.status, 403);
+  assert.equal(revoked.payload.error.code, 'WORKSPACE_ACCESS_REVOKED');
   const saved = (await request('GET', `orders/${order.id}`, undefined, owner)).payload.order;
   assert.equal(saved.status, 'submitted');
 });
@@ -654,8 +668,8 @@ test('a foreign store cannot mutate an order and unsupported tax treatment is no
   const person = await tradingActor();
   const foreign = await tradingActor('staff', 'demo-jeddah');
   const order = await placeOrder(person.cookie);
-  assert.equal((await orderAction(foreign.cookie, order.id, 'confirm', 1)).response.status, 404);
-  assert.equal((await orderAction(foreign.cookie, order.id, 'quote', 1, { items: quoteItems(order) })).response.status, 404);
+  assert.equal((await orderAction(foreign.storeCookie, order.id, 'confirm', 1)).response.status, 404);
+  assert.equal((await orderAction(foreign.storeCookie, order.id, 'quote', 1, { items: quoteItems(order) })).response.status, 404);
   const original = (await pool.query("SELECT vat_included FROM offers WHERE id='fixture-1'")).rows[0].vat_included;
   const newPerson = await tradingActor();
   const cart = await getCart(newPerson.cookie);
@@ -785,7 +799,7 @@ test('another buyer, another store and an operator cannot read, send or mark thi
   const operator = await tradingActor('operator');
   const order = await placeOrder(person.cookie);
   const first = await sent(person.cookie, order.id, 'buyer', 'Private order context.');
-  for (const [cookie, context] of [[stranger.cookie, 'buyer'], [foreignSeller.cookie, 'seller']]) {
+  for (const [cookie, context] of [[stranger.cookie, 'buyer'], [foreignSeller.storeCookie, 'seller']]) {
     expectApiError(await request('GET', 'orders/'+order.id+'/messages?context='+context, undefined, cookie), 404, 'ORDER_NOT_FOUND');
     expectApiError(await sendMessage(cookie, order.id, context, 'Forbidden'), 404, 'ORDER_NOT_FOUND');
     expectApiError(await readMessage(cookie, order.id, context, first.message.id), 404, 'ORDER_NOT_FOUND');
@@ -806,10 +820,11 @@ test('owner and staff keep personal conversation access separate from their stor
     const order = await placeOrder(person.cookie, 'fixture-2');
     await sent(person.cookie, order.id, 'buyer', 'A personal purchase outside my store.');
     assert.equal((await thread(person.cookie, order.id, 'buyer')).messages.length, 1);
-    expectApiError(await request('GET', 'orders/'+order.id+'/messages?context=seller', undefined, person.cookie), 404, 'ORDER_NOT_FOUND');
-    assert.equal((await thread(jeddahSeller.cookie, order.id, 'seller')).messages.length, 1);
+    expectApiError(await request('GET', 'orders/'+order.id+'/messages?context=seller', undefined, person.storeCookie), 404, 'ORDER_NOT_FOUND');
+    assert.equal((await request('GET', 'orders/'+order.id+'/messages?context=seller', undefined, person.cookie)).response.status, 403);
+    assert.equal((await thread(jeddahSeller.storeCookie, order.id, 'seller')).messages.length, 1);
     expectApiError(await request('GET', 'orders/'+order.id+'/messages?context=buyer', undefined, jeddahSeller.cookie), 404, 'ORDER_NOT_FOUND');
-    assert.ok(!(await inbox(person.cookie, 'seller')).threads.some((item: {orderId:string}) => item.orderId === order.id));
+    assert.ok(!(await inbox(person.storeCookie, 'seller')).threads.some((item: {orderId:string}) => item.orderId === order.id));
   }
 });
 
@@ -838,8 +853,8 @@ test('message keys are scoped to sender, order and context without merging unrel
   const key = randomUUID();
   const messages = [
     await sent(person.cookie, one.id, 'buyer', 'Personal question', key),
-    await sent(person.cookie, one.id, 'seller', 'Store reply', key),
-    await sent(otherStaff.cookie, one.id, 'seller', 'Another staff reply', key),
+    await sent(person.storeCookie, one.id, 'seller', 'Store reply', key),
+    await sent(otherStaff.storeCookie, one.id, 'seller', 'Another staff reply', key),
     await sent(person.cookie, two.id, 'buyer', 'Another order', key),
   ];
   assert.equal(new Set(messages.map(item => item.message.id)).size, 4);
@@ -935,17 +950,17 @@ test('reading is explicit and per staff user; own and same-party messages are no
   const question = await sent(person.cookie, order.id, 'buyer', 'Question for the store');
   const count = async(cookie:string,context:string) => (await inbox(cookie, context)).threads.find((item:{orderId:string})=>item.orderId===order.id).unreadCount;
   assert.equal(await count(person.cookie,'buyer'),0);
-  assert.equal(await count(firstStaff.cookie,'seller'),1);
-  assert.equal(await count(secondStaff.cookie,'seller'),1);
-  await thread(firstStaff.cookie,order.id,'seller');
-  assert.equal(await count(firstStaff.cookie,'seller'),1);
-  const read = await readMessage(firstStaff.cookie,order.id,'seller',question.message.id);
+  assert.equal(await count(firstStaff.storeCookie,'seller'),1);
+  assert.equal(await count(secondStaff.storeCookie,'seller'),1);
+  await thread(firstStaff.storeCookie,order.id,'seller');
+  assert.equal(await count(firstStaff.storeCookie,'seller'),1);
+  const read = await readMessage(firstStaff.storeCookie,order.id,'seller',question.message.id);
   assert.equal(read.response.status,200);
   assert.equal(read.payload.unreadCount,0);
-  assert.equal(await count(secondStaff.cookie,'seller'),1);
-  await sent(firstStaff.cookie,order.id,'seller','We will check.');
-  assert.equal(await count(firstStaff.cookie,'seller'),0);
-  assert.equal(await count(secondStaff.cookie,'seller'),1);
+  assert.equal(await count(secondStaff.storeCookie,'seller'),1);
+  await sent(firstStaff.storeCookie,order.id,'seller','We will check.');
+  assert.equal(await count(firstStaff.storeCookie,'seller'),0);
+  assert.equal(await count(secondStaff.storeCookie,'seller'),1);
   assert.equal(await count(person.cookie,'buyer'),1);
 });
 
@@ -954,13 +969,13 @@ test('one owner buying from their own store has separate read contexts and never
   const coworker = await tradingActor('staff','demo-riyadh');
   const order = await placeOrder(person.cookie);
   await sent(person.cookie,order.id,'buyer','My personal question.');
-  assert.equal((await inbox(person.cookie,'seller')).threads.find((t:{orderId:string})=>t.orderId===order.id).unreadCount,0);
-  assert.equal((await inbox(coworker.cookie,'seller')).threads.find((t:{orderId:string})=>t.orderId===order.id).unreadCount,1);
-  const reply = await sent(coworker.cookie,order.id,'seller','A colleague reply.');
-  const sellerBefore = await thread(person.cookie,order.id,'seller');
+  assert.equal((await inbox(person.storeCookie,'seller')).threads.find((t:{orderId:string})=>t.orderId===order.id).unreadCount,0);
+  assert.equal((await inbox(coworker.storeCookie,'seller')).threads.find((t:{orderId:string})=>t.orderId===order.id).unreadCount,1);
+  const reply = await sent(coworker.storeCookie,order.id,'seller','A colleague reply.');
+  const sellerBefore = await thread(person.storeCookie,order.id,'seller');
   await thread(person.cookie,order.id,'buyer');
   assert.equal((await readMessage(person.cookie,order.id,'buyer',reply.message.id)).response.status,200);
-  assert.equal((await thread(person.cookie,order.id,'seller')).readUpTo,sellerBefore.readUpTo);
+  assert.equal((await thread(person.storeCookie,order.id,'seller')).readUpTo,sellerBefore.readUpTo);
   assert.equal((await inbox(person.cookie,'buyer')).threads.find((t:{orderId:string})=>t.orderId===order.id).unreadCount,0);
 });
 
@@ -1012,12 +1027,12 @@ test('role revocation, organization changes and disabling an account apply to th
   const personalOrder = await placeOrder(employee.cookie,'fixture-2');
   const order = await placeOrder(person.cookie);
   const question = await sent(person.cookie,order.id,'buyer','Private question');
-  await thread(employee.cookie,order.id,'seller');
+  await thread(employee.storeCookie,order.id,'seller');
   await pool.query("UPDATE demo_users SET organization_id='demo-jeddah' WHERE id=$1",[employee.id]);
-  expectApiError(await request('GET','orders/'+order.id+'/messages?context=seller',undefined,employee.cookie),404,'ORDER_NOT_FOUND');
+  expectApiError(await request('GET','orders/'+order.id+'/messages?context=seller',undefined,employee.storeCookie),403,'WORKSPACE_ACCESS_REVOKED');
   await pool.query("UPDATE demo_users SET role='buyer',organization_id=NULL WHERE id=$1",[employee.id]);
-  expectApiError(await sendMessage(employee.cookie,order.id,'seller','Revoked role'),403,'FORBIDDEN');
-  expectApiError(await readMessage(employee.cookie,order.id,'seller',question.message.id),403,'FORBIDDEN');
+  expectApiError(await sendMessage(employee.storeCookie,order.id,'seller','Revoked role'),403,'WORKSPACE_ACCESS_REVOKED');
+  expectApiError(await readMessage(employee.storeCookie,order.id,'seller',question.message.id),403,'WORKSPACE_ACCESS_REVOKED');
   assert.equal((await sent(employee.cookie,personalOrder.id,'buyer','Personal access remains')).message.senderContext,'buyer');
   await pool.query('UPDATE demo_users SET enabled=false WHERE id=$1',[person.id]);
   expectApiError(await request('GET','orders/'+order.id+'/messages?context=buyer',undefined,person.cookie),401,'AUTH_REQUIRED');

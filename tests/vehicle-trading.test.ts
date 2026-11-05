@@ -18,7 +18,9 @@ async function actor(role: 'buyer' | 'owner' | 'staff' = 'buyer', organization: 
   const id = `${run}-${actors.length}`;
   const token = randomBytes(32).toString('hex'); const cookie = `nurtech_local_session=${token}`;
   await pool.query('INSERT INTO demo_users(id,name,role,organization_id) VALUES($1,$2,$3,$4)', [id, 'VIN trading QA', role, organization]);
-  await pool.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')", [createHash('sha256').update(token).digest('hex'), id]);
+  const membershipId = organization ? `membership-${id}` : null;
+  if (membershipId) await pool.query("INSERT INTO organization_memberships(id,user_id,organization_id,activity,role,permissions,legacy_bound) VALUES($1,$2,$3,'store',$4,$5,true)", [membershipId, id, organization, role, role === 'owner' ? ['organization.manage','team.manage','seller.orders','seller.inventory','seller.messages','seller.connector'] : ['seller.orders','seller.inventory','seller.messages']]);
+  await pool.query("INSERT INTO sessions(token_hash,user_id,expires_at,workspace_key) VALUES($1,$2,now()+interval '1 hour',$3)", [createHash('sha256').update(token).digest('hex'), id, membershipId ?? 'personal']);
   const value = { id, cookie }; actors.push(value); return value;
 }
 async function call(who: { cookie: string }, method: string, path: string, body?: unknown) {
@@ -60,6 +62,7 @@ after(async () => {
     await pool.query('DELETE FROM vehicle_contexts WHERE owner_id=ANY($1::text[])', [ids]);
     await pool.query('DELETE FROM vehicles WHERE owner_id=ANY($1::text[])', [ids]);
     await pool.query('DELETE FROM sessions WHERE user_id=ANY($1::text[])', [ids]);
+    await pool.query('DELETE FROM organization_memberships WHERE user_id=ANY($1::text[])', [ids]);
     await pool.query('DELETE FROM demo_users WHERE id=ANY($1::text[])', [ids]);
   } finally { await pool.end(); }
 });

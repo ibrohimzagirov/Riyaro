@@ -96,7 +96,7 @@ function offerView(row: OfferRow) {
   return { ...row, checkedAt: iso(row.checkedAt), sourceUpdatedAt: iso(row.sourceUpdatedAt), comparisonIdentity: fixtureComparison(row) };
 }
 async function offerById(client: PoolClient, offerId: string): Promise<OfferRow> {
-  const row = (await client.query(offerSelect + ' WHERE f.id=$1 AND f.published=true AND f.is_fixture=true AND o.restricted=false FOR SHARE OF f,o', [offerId])).rows[0];
+  const row = (await client.query(offerSelect + ' WHERE f.id=$1 AND f.published=true AND f.is_fixture=true AND o.restricted=false AND o.public_listing=true FOR SHARE OF f,o', [offerId])).rows[0];
   if (!row) throw new VehicleError('OFFER_UNAVAILABLE', 409, { offerId });
   return row;
 }
@@ -184,7 +184,7 @@ async function searchOffers(client: PoolClient, input: Record<string, unknown>, 
   const category = text(input.category, 60) ?? '';
   const brand = text(input.brand, 100) ?? '';
   if (input.stockOnly !== undefined && typeof input.stockOnly !== 'boolean') throw new VehicleError('INVALID_INPUT', 422);
-  const candidates: OfferRow[] = (await client.query(offerSelect + ` WHERE f.published=true AND f.is_fixture=true AND o.restricted=false AND ($1::text IS NULL OR o.city=$1)
+  const candidates: OfferRow[] = (await client.query(offerSelect + ` WHERE f.published=true AND f.is_fixture=true AND o.restricted=false AND o.public_listing=true AND ($1::text IS NULL OR o.city=$1)
     AND ($2='' OR f.category=$2) AND ($3='' OR f.brand=$3) AND ($4=false OR f.stock_status='in_stock') ORDER BY f.id FOR SHARE OF f,o`, [city, category, brand, input.stockOnly === true])).rows;
   const offers = []; const unknownOffers = [];
   for (const row of candidates) {
@@ -195,7 +195,7 @@ async function searchOffers(client: PoolClient, input: Record<string, unknown>, 
     if (!vehicle || fitment.status === 'source_confirmed' || fitment.status === 'seller_confirmed') offers.push(item);
     else if (fitment.status === 'needs_check') unknownOffers.push(item);
   }
-  const storesForCheck = (await client.query('SELECT id,name,city FROM organizations WHERE restricted=false AND ($1::text IS NULL OR city=$1) ORDER BY id FOR SHARE', [city])).rows;
+  const storesForCheck = (await client.query('SELECT id,name,city FROM organizations WHERE restricted=false AND public_listing=true AND ($1::text IS NULL OR city=$1) ORDER BY id FOR SHARE', [city])).rows;
   return { vehicleId: vehicle?.id ?? null, vehicleVersion: vehicle?.version ?? null, city, resolution: vehicle?.resolution ?? null,
     status: !vehicle ? 'general' : vehicle.resolution.status === 'resolved' ? 'ready' : vehicle.resolution.status, offers, unknownOffers, storesForCheck, provider: vehicleProvider };
 }
@@ -291,7 +291,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     const rows = (await client.query(`SELECT * FROM fitment_requests WHERE ${seller ? 'organization_id' : 'buyer_id'}=$1 ORDER BY created_at DESC,id LIMIT 100 FOR SHARE`, [seller ? user.organizationId : user.id])).rows;
     const requests = [];
     for (const row of rows) requests.push(await requestView(client, row));
-    const sellerOffers = seller ? (await client.query(offerSelect + ' WHERE f.organization_id=$1 AND f.published=true AND f.is_fixture=true AND o.restricted=false ORDER BY f.id', [user.organizationId])).rows.map(offerView).filter(row => row.comparisonIdentity !== null) : [];
+    const sellerOffers = seller ? (await client.query(offerSelect + ' WHERE f.organization_id=$1 AND f.published=true AND f.is_fixture=true AND o.restricted=false AND o.public_listing=true ORDER BY f.id', [user.organizationId])).rows.map(offerView).filter(row => row.comparisonIdentity !== null) : [];
     return { requests, sellerOffers };
   }
   if (path.length === 2 && method === 'POST') {
@@ -310,8 +310,8 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     if (!canonical.vehicleId && canonical.vehicleVersion !== null) throw new VehicleError('VEHICLE_REQUIRED', 422);
     const vehicle = canonical.vehicleId ? await getVehicleSnapshot(client, user.id, canonical.vehicleId, canonical.vehicleVersion) : null;
     if (!canonical.offerId && !canonical.query && !canonical.category && !canonical.message) throw new VehicleError('FITMENT_DETAILS_REQUIRED', 422);
-    const org = (await client.query('SELECT id,name,city,restricted FROM organizations WHERE id=$1 FOR SHARE', [canonical.organizationId])).rows[0];
-    if (!org || org.restricted) throw new VehicleError('STORE_UNAVAILABLE', 409);
+    const org = (await client.query('SELECT id,name,city,restricted,public_listing FROM organizations WHERE id=$1 FOR SHARE', [canonical.organizationId])).rows[0];
+    if (!org || org.restricted || !org.public_listing) throw new VehicleError('STORE_UNAVAILABLE', 409);
     if (canonical.city && org.city !== canonical.city) throw new VehicleError('STORE_CITY_MISMATCH', 422);
     let selected: OfferBinding | null = null;
     if (canonical.offerId) {

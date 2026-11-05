@@ -51,7 +51,7 @@ export async function migrateAndSeed(): Promise<void> {
       { id: 'demo-dammam', name: { ar: 'متجر الدمام التجريبي', en: 'Dammam Demo Store', ru: 'Учебный магазин · Даммам' }, city: 'Dammam' },
     ];
     for (const store of stores) {
-      await client.query('INSERT INTO organizations(id,name,city) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [store.id, store.name, store.city]);
+      await client.query("INSERT INTO organizations(id,name,city,public_listing,review_status) VALUES($1,$2,$3,true,'active') ON CONFLICT DO NOTHING", [store.id, store.name, store.city]);
       await client.query('INSERT INTO connectors(id,organization_id) VALUES($1,$2) ON CONFLICT DO NOTHING', ['connector-' + store.id, store.id]);
       await client.query('INSERT INTO store_drafts(id,organization_id,name,city) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING', ['draft-' + store.id, store.id, store.name.en, store.city]);
     }
@@ -62,6 +62,11 @@ export async function migrateAndSeed(): Promise<void> {
       ['demo-operator', 'Demo operator', 'operator', null],
     ];
     for (const user of users) await client.query('INSERT INTO demo_users(id,name,role,organization_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING', user);
+    for(const [id,role,permissions] of [
+      ['demo-owner','owner',['organization.manage','team.manage','seller.orders','seller.inventory','seller.messages','seller.connector']],
+      ['demo-staff','staff',['seller.orders','seller.inventory','seller.messages']],
+    ] as const)await client.query("INSERT INTO organization_memberships(id,user_id,organization_id,activity,role,permissions,legacy_bound) VALUES($1,$2,'demo-riyadh','store',$3,$4,true) ON CONFLICT DO NOTHING",['membership-'+id,id,role,[...permissions]]);
+
     const rows = [
       ['04152-YZZA6', 'Toyota', { ar: 'فلتر زيت المحرك', en: 'Engine oil filter', ru: 'Масляный фильтр' }, 'filters', '42.00', 12, 'in_stock', 0],
       ['04152-YZZA6', 'Toyota', { ar: 'فلتر زيت المحرك', en: 'Engine oil filter', ru: 'Масляный фильтр' }, 'filters', '38.50', 5, 'in_stock', 1],
