@@ -1,0 +1,5 @@
+
+> nurtech-autoparts@0.1.0 db:setup
+> tsx scripts/db-setup.ts
+
+Local database is ready. Existing records have been preserved.

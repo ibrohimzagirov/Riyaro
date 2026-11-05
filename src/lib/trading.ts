@@ -1,3 +1,5 @@
+import {publicBranchSql,samePublicBranch,type PublicBranch} from './public-branch';
+import {documentBranchIds,requireDocumentBranch} from './document-branch';
 import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { pool } from './db';
@@ -11,7 +13,7 @@ type Texts = { ar: string; en: string; ru: string };
 export type CartItem = {
   lineId: string; vehicle?: VehicleSnapshot; fitment?: FitmentResult; contextMode?: 'general' | 'vehicle'; comparisonIdentity?: ComparisonIdentity | null;
   quoteFitmentConfirmation?: {quoteVersion:number;authorId:string;authorName:string;checkedAt:string;price:string;vehicleId:string;vehicleVersion:number};
-  offerId: string; organizationId: string; storeName: Texts; city: string;
+  branchId?:string;branch?:PublicBranch|null; offerId: string; organizationId: string; storeName: Texts; city: string;
   partNumber: string; brand: string; name: Texts; price: string; quantity: number;
   availableQuantity: number | null; stockStatus: 'in_stock' | 'out_of_stock' | 'unknown' | 'preorder';
   checkedAt: string; vatIncluded: true; availabilityAcknowledged: boolean;
@@ -56,12 +58,12 @@ async function cart(client: PoolClient, userId: string) {
 async function bumpCart(client: PoolClient, userId: string) {
   await client.query('UPDATE carts SET version=version+1,updated_at=now() WHERE buyer_id=$1', [userId]);
 }
-async function offer(client: PoolClient, id: string): Promise<Omit<CartItem, 'lineId' | 'vehicle' | 'fitment' | 'quoteFitmentConfirmation' | 'quantity' | 'availabilityAcknowledged'>> {
-  const row = (await client.query(`SELECT f.id AS "offerId",f.organization_id AS "organizationId",o.name AS "storeName",o.city,
+async function offer(client: PoolClient, id: string,allowClosing=false): Promise<Omit<CartItem, 'lineId' | 'vehicle' | 'fitment' | 'quoteFitmentConfirmation' | 'quantity' | 'availabilityAcknowledged'>> {
+  const row = (await client.query(`SELECT f.id AS "offerId",f.organization_id AS "organizationId",o.name AS "storeName",b.city,f.branch_id AS "branchId",${publicBranchSql} AS branch,
     f.part_number AS "partNumber",f.brand,f.name,f.category,f.price::text,f.quantity AS "availableQuantity",f.stock_status AS "stockStatus",
     f.checked_at AS "checkedAt",f.vat_included AS "vatIncluded",f.currency
-    FROM offers f JOIN organizations o ON o.id=f.organization_id
-    WHERE f.id=$1 AND f.is_fixture=true AND f.published=true AND o.restricted=false FOR SHARE OF f,o`, [id])).rows[0];
+    FROM offers f JOIN organizations o ON o.id=f.organization_id JOIN organization_branches b ON b.id=f.branch_id AND b.organization_id=f.organization_id
+    WHERE f.id=$1 AND f.is_fixture=true AND f.published=true AND o.restricted=false AND o.public_listing=true AND (b.status='active' OR ($2::boolean AND b.status='closing')) FOR SHARE OF f,o,b`, [id,allowClosing])).rows[0];
   if (!row) throw new TradingError('OFFER_UNAVAILABLE', 409, { offerId: id });
   if (row.currency !== 'SAR' || row.vatIncluded !== true) throw new TradingError('OFFER_UNAVAILABLE', 409, { offerId: id });
   row.comparisonIdentity = fixtureComparison({ id: row.offerId, brand: row.brand, partNumber: row.partNumber, category: row.category });
@@ -84,7 +86,7 @@ function sameOffer(a: CartItem, b: Omit<CartItem, 'lineId' | 'vehicle' | 'fitmen
   return a.price === b.price && a.availableQuantity === b.availableQuantity && a.stockStatus === b.stockStatus && a.organizationId === b.organizationId
     && a.partNumber === b.partNumber && a.brand === b.brand && a.vatIncluded === b.vatIncluded && JSON.stringify(a.name) === JSON.stringify(b.name)
     && a.city === b.city && JSON.stringify(a.storeName) === JSON.stringify(b.storeName)
-    && sameComparison(a.comparisonIdentity,b.comparisonIdentity);
+    && sameComparison(a.comparisonIdentity,b.comparisonIdentity) && samePublicBranch(a.branch,b.branch);
 }
 function publicOfferReview(input: unknown) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TradingError('INVALID_INPUT',422);
@@ -92,7 +94,7 @@ function publicOfferReview(input: unknown) {
   if (['id','partNumber','brand','category','price','currency','stockStatus'].some(key => typeof value[key] !== 'string') || typeof value.vatIncluded !== 'boolean' || !(value.quantity === null || Number.isInteger(value.quantity))) throw new TradingError('INVALID_INPUT',422);
   const identity = value.comparisonIdentity as ComparisonIdentity | null;
   if (identity !== null && (!identity || typeof identity !== 'object')) throw new TradingError('INVALID_INPUT',422);
-  return {id:value.id,partNumber:value.partNumber,brand:value.brand,category:value.category,price:value.price,currency:value.currency,vatIncluded:value.vatIncluded,stockStatus:value.stockStatus,quantity:value.quantity,
+  return {branch:value.branch??null,id:value.id,partNumber:value.partNumber,brand:value.brand,category:value.category,price:value.price,currency:value.currency,vatIncluded:value.vatIncluded,stockStatus:value.stockStatus,quantity:value.quantity,
     comparisonIdentity:identity ? {condition:identity.condition,saleUnit:identity.saleUnit,packQuantity:identity.packQuantity,variant:identity.variant} : null};
 }
 function changedOfferSnapshot(previous: CartItem, fresh: Awaited<ReturnType<typeof offer>>): CartItem {
@@ -100,10 +102,10 @@ function changedOfferSnapshot(previous: CartItem, fresh: Awaited<ReturnType<type
     ? {status:'needs_check',evidence:[],reason:'OFFER_CHANGED_RECHECK_REQUIRED'} : generalContext().fitment,
     availabilityAcknowledged: previous.availabilityAcknowledged && previous.stockStatus === fresh.stockStatus };
 }
-async function checkedVehicleFitment(client:PoolClient,user:DemoUser,vehicleId:unknown,vehicleVersion:unknown,offerId:string) {
+async function checkedVehicleFitment(client:PoolClient,user:DemoUser,vehicleId:unknown,vehicleVersion:unknown,offerId:string,allowClosing=false) {
   if(typeof vehicleId!=='string'||!vehicleId) throw new TradingError('VEHICLE_REQUIRED',422);
   const vehicle=await getVehicleSnapshot(client,user.id,vehicleId,vehicleVersion);
-  const fitment=await getFitmentEvidence(client,user.id,vehicle,offerId);
+  const fitment=await getFitmentEvidence(client,user.id,vehicle,offerId,allowClosing);
   if(!['source_confirmed','seller_confirmed'].includes(fitment.status)) throw new TradingError(fitment.status==='incompatible'?'FITMENT_INCOMPATIBLE':'FITMENT_CONFIRMATION_REQUIRED',409,{offerId});
   return {vehicle,fitment,contextMode:'vehicle' as const};
 }
@@ -120,13 +122,14 @@ async function getOrder(client: PoolClient, id: string, user: DemoUser, lock = f
   const sellerOrg = ['owner', 'staff'].includes(user.role) ? user.organizationId : null;
   const row = (await client.query(`SELECT * FROM trade_orders WHERE id=$1 AND (buyer_id=$2 OR organization_id=$3) ${lock ? 'FOR UPDATE' : ''}`, [id, user.id, sellerOrg])).rows[0];
   if (!row) throw new TradingError('ORDER_NOT_FOUND', 404);
+  if(user.workspace.kind==='store')await requireDocumentBranch(client,user,row.branch_id,'seller.orders');
   return row;
 }
 async function orderView(client: PoolClient, row: Record<string, unknown>) {
   const quotes = (await client.query('SELECT version,items,total_halalas,created_by_role,created_at FROM order_quotes WHERE order_id=$1 ORDER BY version', [row.id])).rows.map(q => ({ version: q.version as number, items: q.items as CartItem[], total: halalasToMoney(BigInt(q.total_halalas)), createdAt: q.created_at, createdByRole: q.created_by_role }));
   const history = (await client.query('SELECT id::text,action,actor_role AS "actorRole",version,reason,created_at AS "createdAt" FROM order_events WHERE order_id=$1 ORDER BY order_events.id', [row.id])).rows;
   const recipient = row.recipient_snapshot as { storeName: Texts; city: string };
-  return { id: row.id, buyerId: row.buyer_id, organizationId: row.organization_id, storeName: recipient.storeName, city: recipient.city, buyerName: row.buyer_name,
+  return { id: row.id, buyerId: row.buyer_id, organizationId: row.organization_id, storeName: recipient.storeName, city: recipient.city, branchId:row.branch_id,branch:(row.recipient_snapshot as {branch?:PublicBranch}).branch??null, buyerName: row.buyer_name,
     vehicle: row.vehicle_snapshot??null, contextMode: row.context_mode ?? (row.vehicle_snapshot ? 'vehicle' : 'legacy'), sourceRequestId: row.source_request_id ?? null, status: row.status, version: row.current_version, currency: 'SAR', fulfillment: 'pickup_to_agree', createdAt: row.created_at, updatedAt: row.updated_at,
     quote: quotes.find(q => q.version === row.current_version)!, quotes, history, demo: true, reserved: false, paid: false };
 }
@@ -145,12 +148,12 @@ function reasonText(value: unknown, required = false): string | null {
 export async function createSelectionOrder(client:PoolClient,user:DemoUser,requestId:string,offerId:string,vehicle:VehicleSnapshot|null,amount:unknown,acknowledged:boolean) {
   buyer(user);
   const count = quantity(amount);
-  const fresh = await offer(client,offerId);
+  const fresh = await offer(client,offerId,true);
   available(fresh,count,acknowledged);
-  const context = vehicle ? await checkedVehicleFitment(client,user,vehicle.id,vehicle.version,offerId) : generalContext();
+  const context = vehicle ? await checkedVehicleFitment(client,user,vehicle.id,vehicle.version,offerId,true) : generalContext();
   const item:CartItem = {...fresh,...context,lineId:randomUUID(),quantity:count,availabilityAcknowledged:acknowledged};
   const id = randomUUID();
-  await client.query("INSERT INTO trade_orders(id,buyer_id,organization_id,buyer_name,recipient_snapshot,vehicle_snapshot,context_mode,source_request_id,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'submitted')", [id,user.id,fresh.organizationId,user.name,{storeName:fresh.storeName,city:fresh.city},vehicle,vehicle?'vehicle':'general',requestId]);
+  await client.query("INSERT INTO trade_orders(id,buyer_id,organization_id,buyer_name,recipient_snapshot,vehicle_snapshot,context_mode,source_request_id,branch_id,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'submitted')", [id,user.id,fresh.organizationId,user.name,{storeName:fresh.storeName,city:fresh.city,branch:fresh.branch},vehicle,vehicle?'vehicle':'general',requestId,fresh.branchId]);
   await addQuote(client,id,1,user,[item]);
   await event(client,id,user,'submitted',1);
   return orderView(client,await getOrder(client,id,user));
@@ -260,9 +263,10 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     if (view !== null && view !== 'seller') throw new TradingError('INVALID_INPUT', 422);
     const sellerView = view === 'seller';
     if (sellerView && (!['owner', 'staff'].includes(user.role) || !user.organizationId)) throw new TradingError('FORBIDDEN', 403);
-    const page = historyPage(params, `orders:${sellerView ? 'seller:'+user.organizationId : 'buyer:'+user.id}`, () => { throw new TradingError('INVALID_PAGINATION', 422); });
+    const branchIds=sellerView?await documentBranchIds(client,user,'seller.orders'):null;
+    const page = historyPage(params, `orders:${sellerView ? 'seller:'+user.organizationId+':'+branchIds!.join(',') : 'buyer:'+user.id}`, () => { throw new TradingError('INVALID_PAGINATION', 422); });
     const rows = (await client.query(`SELECT *,${historyTimestamp} FROM trade_orders WHERE ${sellerView ? 'organization_id' : 'buyer_id'}=$1
-      AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::text)) ORDER BY created_at DESC,id DESC LIMIT $4 FOR SHARE`, [sellerView ? user.organizationId : user.id,page.at,page.id,page.limit+1])).rows;
+      AND ($5::text[] IS NULL OR branch_id=ANY($5::text[])) AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::text)) ORDER BY created_at DESC,id DESC LIMIT $4 FOR SHARE`, [sellerView ? user.organizationId : user.id,page.at,page.id,page.limit+1,branchIds])).rows;
     const orders = [];
     for (const row of rows.slice(0,page.limit)) orders.push(await orderView(client, row));
     return { orders, nextCursor: page.next(rows) };
@@ -294,13 +298,13 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     const ids:string[]=[];
     const groups=new Map<string,CartItem[]>();
     for(const item of checkedItems){
-      const key=JSON.stringify([item.organizationId,item.vehicle?.id ?? 'general',item.vehicle?.version ?? null]);
+      const key=JSON.stringify([item.organizationId,item.branchId,item.vehicle?.id ?? 'general',item.vehicle?.version ?? null]);
       groups.set(key,[...(groups.get(key)??[]),item]);
     }
     for(const [,group] of [...groups].sort(([a],[b])=>a.localeCompare(b))){
       const org=group[0].organizationId;
       const id=randomUUID();
-      await client.query("INSERT INTO trade_orders(id,buyer_id,organization_id,buyer_name,recipient_snapshot,vehicle_snapshot,context_mode,status) VALUES($1,$2,$3,$4,$5,$6,$7,'submitted')",[id,user.id,org,user.name,{storeName:group[0].storeName,city:group[0].city},group[0].vehicle ?? null,group[0].vehicle ? 'vehicle' : 'general']);
+      await client.query("INSERT INTO trade_orders(id,buyer_id,organization_id,buyer_name,recipient_snapshot,vehicle_snapshot,context_mode,branch_id,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'submitted')",[id,user.id,org,user.name,{storeName:group[0].storeName,city:group[0].city,branch:group[0].branch},group[0].vehicle ?? null,group[0].vehicle ? 'vehicle' : 'general',group[0].branchId]);
       await addQuote(client,id,1,user,group);
       await event(client,id,user,'submitted',1);
       ids.push(id);
@@ -322,6 +326,8 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
   let nextVersion = row.current_version as number;
   let reason: string | null = null;
   if (['quote', 'confirm', 'reject'].includes(action)) {
+    await requireDocumentBranch(client,user,row.branch_id,'seller.orders',true);
+    if(action==='quote')await requireDocumentBranch(client,user,row.branch_id,'price.edit',true);
     if (!['owner', 'staff'].includes(user.role) || user.organizationId !== row.organization_id) throw new TradingError('FORBIDDEN', 403);
     const organization = (await client.query('SELECT restricted FROM organizations WHERE id=$1 FOR SHARE', [user.organizationId])).rows[0];
     if (!organization || organization.restricted) throw new TradingError('STORE_RESTRICTED', 403);

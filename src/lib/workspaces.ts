@@ -2,23 +2,27 @@ import {createHash,randomUUID} from 'node:crypto';
 import {parsePhoneNumberFromString} from 'libphonenumber-js';
 import type {PoolClient} from 'pg';
 import {pool} from './db';
+import {branchRoute,ensureOrganizationBranches,parseFirstBranch,readBranchState} from './branches';
+import {branchPermissions} from './branch-types';
+import {validateLocalPassword,createCredential,credentialMatches,consumeLocalAuthAttempt} from './local-auth';
 import type {DemoUser} from './server';
 import type {Activity,Participant,Workspace,WorkspaceState,OrganizationProfile,OrganizationStatus,AccountProfile} from './workspace-types';
 
 export class WorkspaceError extends Error {
   constructor(public code:string,public status=400,public fields?:{field:string;code:string}[],public details?:unknown){super(code);}
 }
-export const storeOwnerPermissions=['organization.manage','team.manage','seller.orders','seller.inventory','seller.messages','seller.connector'];
-export const storeStaffPermissions=['seller.orders','seller.inventory','seller.messages'];
-const workshopOwnerPermissions=['organization.manage','team.manage','workshop.crm'];
+export const storeOwnerPermissions=[...branchPermissions,'organization.manage','team.manage','seller.orders','seller.inventory','seller.messages','seller.connector'];
+export const storeStaffPermissions=['branches.read','stock.read','seller.orders','seller.inventory','seller.messages'];
+const workshopOwnerPermissions=[...branchPermissions,'organization.manage','team.manage','workshop.crm'];
 const personal=(name:string):Workspace=>({key:'personal',kind:'personal',organizationId:null,membershipId:null,name,status:null,permissions:[]});
 const operator=(name:string):Workspace=>({key:'operator',kind:'operator',organizationId:null,membershipId:null,name,status:null,permissions:['organization.review']});
 type Queryable=Pick<PoolClient,'query'>;
 type Identity={user:DemoUser;account:AccountProfile;raw:Record<string,any>};
 function validMember(row:Record<string,any>,actor:Record<string,any>){return row.enabled&&row.activities.includes(row.activity)&&(!row.legacy_bound||(actor.organization_id===row.organization_id&&['owner','staff'].includes(actor.role)));}
-function memberWorkspace(row:Record<string,any>,actor:Record<string,any>):Workspace{
+async function memberWorkspace(row:Record<string,any>,actor:Record<string,any>,db:Queryable,hash:string|null):Promise<Workspace>{
  const permissions=row.legacy_bound&&actor.role==='staff'?row.permissions.filter((p:string)=>storeStaffPermissions.includes(p)):row.permissions;
- return {key:row.id,kind:row.activity,organizationId:row.organization_id,membershipId:row.id,name:row.name.en??row.name.ar??row.name.ru,status:row.review_status,permissions};
+ const branchState=await readBranchState(db,{...row,role:row.legacy_bound?actor.role:row.role,permissions},hash);
+ return {key:row.id,kind:row.activity,organizationId:row.organization_id,membershipId:row.id,name:row.name.en??row.name.ar??row.name.ru,status:row.review_status,permissions:row.role==='owner'?permissions:permissions.filter((p:string)=>branchState.branchPermissions.includes(p)||['organization.manage','team.manage'].includes(p)),...branchState};
 }
 const membershipSelect=`SELECT m.*,o.name,o.activities,o.review_status,o.restricted FROM organization_memberships m JOIN organizations o ON o.id=m.organization_id`;
 export async function workspaceIdentity(hash:string|null,client?:PoolClient,lock=false,allowLost=false):Promise<Identity|null>{
@@ -34,14 +38,14 @@ export async function workspaceIdentity(hash:string|null,client?:PoolClient,lock
   if(!member||!validMember(member,actor)){
    if(!allowLost)throw new WorkspaceError('WORKSPACE_ACCESS_REVOKED',403);
    workspace={...personal(actor.name),key:actor.workspace_key,accessLost:true};role=actor.role==='operator'?'operator':'buyer';
-  }else{workspace=memberWorkspace(member,actor);if(member.activity==='store'){role=member.legacy_bound?actor.role:member.role;organizationId=member.organization_id;}}
+  }else{workspace=await memberWorkspace(member,actor,db,hash);if(member.activity==='store'){role=member.legacy_bound?actor.role:member.role;organizationId=member.organization_id;}}
  }
  return {user:{id:actor.id,name:actor.name,role,organizationId,workspace},account,raw:actor};
 }
 export async function readWorkspaceState(hash:string|null,client?:PoolClient):Promise<WorkspaceState>{
  const identity=await workspaceIdentity(hash,client,false,true);if(!identity)throw new WorkspaceError('AUTH_REQUIRED',401);
  const db=client??pool;const rows=(await db.query(membershipSelect+' WHERE m.user_id=$1 ORDER BY m.created_at,m.id',[identity.user.id])).rows;
- const workspaces=identity.raw.role==='operator'?[operator(identity.user.name)]:[personal(identity.user.name),...rows.filter(row=>validMember(row,identity.raw)).map(row=>memberWorkspace(row,identity.raw))];
+ const workspaces=identity.raw.role==='operator'?[operator(identity.user.name)]:[personal(identity.user.name),...await Promise.all(rows.filter(row=>validMember(row,identity.raw)).map(row=>memberWorkspace(row,identity.raw,db,hash)))];
  return {account:identity.account,active:identity.user.workspace,workspaces};
 }
 function keys(input:Record<string,unknown>,allowed:string[]){if(Object.keys(input).some(k=>!allowed.includes(k)))throw new WorkspaceError('INVALID_INPUT',422);}
@@ -56,13 +60,14 @@ function contact(value:unknown){const raw=text(value,'loginContact',254);if(raw.
 function idempotency(value:unknown){if(typeof value!=='string'||! /^[a-zA-Z0-9_-]{16,100}$/.test(value))throw new WorkspaceError('INVALID_IDEMPOTENCY_KEY',422);return createHash('sha256').update(value).digest('hex');}
 function payloadHash(value:unknown){return createHash('sha256').update(JSON.stringify(value)).digest('hex');}
 function version(input:unknown,actual:number){if(!Number.isInteger(input)||Number(input)<1)throw new WorkspaceError('INVALID_VERSION',422);if(input!==actual)throw new WorkspaceError('VERSION_CONFLICT',409,undefined,{currentVersion:actual});}
-function orgInput(input:Record<string,unknown>,prefix=''){return {name:text(input.name,prefix+'name',120),city:text(input.city,prefix+'city',80),workPhone:phone(input.workPhone,prefix+'workPhone')};}
+function orgInput(input:Record<string,unknown>,prefix=''){return {name:text(input.name,prefix+'name',120),city:text(input.city,prefix+'city',80),workPhone:phone(input.workPhone,prefix+'workPhone'),branch:parseFirstBranch(input.branch)};}
 async function event(db:Queryable,organizationId:string,user:Pick<DemoUser,'id'|'name'>,action:string,from:OrganizationStatus|null,to:OrganizationStatus,reason:string|null=null){await db.query('INSERT INTO organization_events(id,organization_id,actor_id,actor_name,action,from_status,to_status,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[randomUUID(),organizationId,user.id,user.name,action,from,to,reason]);await db.query('INSERT INTO audit_events(id,user_id,organization_id,action,entity_id) VALUES($1,$2,$3,$4,$3)',[randomUUID(),user.id,organizationId,action]);}
-async function createOrganization(db:Queryable,user:Pick<DemoUser,'id'|'name'>,activity:Activity,input:{name:string;city:string;workPhone:string}){
+async function createOrganization(db:Queryable,user:Pick<DemoUser,'id'|'name'>,activity:Activity,input:{name:string;city:string;workPhone:string;branch?:ReturnType<typeof parseFirstBranch>}){
  const orgId=randomUUID(),memberId=randomUUID();const localized={ar:input.name,en:input.name,ru:input.name};
  await db.query(`INSERT INTO organizations(id,name,city,restricted,activities,work_phone,created_by) VALUES($1,$2,$3,true,$4,$5,$6)`,[orgId,localized,input.city,[activity],input.workPhone,user.id]);
  await db.query('INSERT INTO organization_memberships(id,user_id,organization_id,activity,role,permissions) VALUES($1,$2,$3,$4,\'owner\',$5)',[memberId,user.id,orgId,activity,activity==='store'?storeOwnerPermissions:workshopOwnerPermissions]);
  if(activity==='store'){await db.query('INSERT INTO store_drafts(id,organization_id,name,city,public_phone) VALUES($1,$2,$3,$4,$5)',['draft-'+orgId,orgId,input.name,input.city,input.workPhone]);await db.query('INSERT INTO connectors(id,organization_id) VALUES($1,$2)',['connector-'+orgId,orgId]);}
+ await ensureOrganizationBranches(db,orgId,input.branch);
  await event(db,orgId,user,'organization_created',null,'draft');return {organizationId:orgId,workspaceKey:memberId};
 }
 async function registrationLimit(db:Queryable){
@@ -71,21 +76,23 @@ async function registrationLimit(db:Queryable){
 }
 /** This creates an unverified local demo identity only. The shared HTTP gate disables it outside loopback and in production. */
 export async function registerLocalAccount(input:Record<string,unknown>,sessionHash:string|null):Promise<{userId:string;workspaceKey:string}>{
- keys(input,['participant','name','loginContact','organization','idempotencyKey']);
+ keys(input,['participant','name','loginContact','organization','idempotencyKey','password']);
+ const password=input.password===undefined?undefined:validateLocalPassword(input.password);
  if(!['vehicle_owner','store','workshop'].includes(String(input.participant)))fieldError('participant');
  const participant=input.participant as Participant,name=text(input.name,'name',100),loginContact=contact(input.loginContact),key=idempotency(input.idempotencyKey);
  let organization:ReturnType<typeof orgInput>|null=null;
  if(participant==='vehicle_owner'){if(input.organization!==undefined)throw new WorkspaceError('INVALID_INPUT',422);}
- else{if(!input.organization||typeof input.organization!=='object'||Array.isArray(input.organization))fieldError('organization');const raw=input.organization as Record<string,unknown>;keys(raw,['name','city','workPhone']);organization=orgInput(raw,'organization.');}
- const hash=payloadHash({participant,name,loginContact,organization});const db=await pool.connect();
+ else{if(!input.organization||typeof input.organization!=='object'||Array.isArray(input.organization))fieldError('organization');const raw=input.organization as Record<string,unknown>;keys(raw,['name','city','workPhone','branch']);organization=orgInput(raw,'organization.');}
+ const hash=payloadHash({participant,name,loginContact,organization});if(password!==undefined)await consumeLocalAuthAttempt(loginContact);const db=await pool.connect();
  try{await db.query('BEGIN');await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['register:'+key]);
   const prior=(await db.query("SELECT * FROM onboarding_requests WHERE scope='registration' AND key_hash=$1",[key])).rows[0];
-  if(prior){if(prior.payload_hash!==hash)throw new WorkspaceError('IDEMPOTENCY_CONFLICT',409);const allowed=(await db.query('SELECT enabled FROM demo_users WHERE id=$1 FOR SHARE',[prior.user_id])).rows[0];if(!allowed?.enabled)throw new WorkspaceError('ACCOUNT_DISABLED',403);await db.query('COMMIT');return {userId:prior.user_id,workspaceKey:prior.workspace_key};}
+  if(prior){if(prior.payload_hash!==hash||!await credentialMatches(db,prior.user_id,password))throw new WorkspaceError('IDEMPOTENCY_CONFLICT',409);const allowed=(await db.query('SELECT enabled FROM demo_users WHERE id=$1 FOR SHARE',[prior.user_id])).rows[0];if(!allowed?.enabled)throw new WorkspaceError('ACCOUNT_DISABLED',403);await db.query('COMMIT');return {userId:prior.user_id,workspaceKey:prior.workspace_key};}
   if(await workspaceIdentity(sessionHash,db,true,true))throw new WorkspaceError('ALREADY_SIGNED_IN',409);
   await registrationLimit(db);
   // A supplied contact never signs into or merges an existing unverified identity.
   if((await db.query('SELECT 1 FROM demo_users WHERE login_contact=$1',[loginContact])).rowCount)throw new WorkspaceError('CONTACT_ALREADY_USED',409,[{field:'loginContact',code:'CONTACT_ALREADY_USED'}]);
   const userId=randomUUID();await db.query('INSERT INTO demo_users(id,name,role,initial_path,login_contact) VALUES($1,$2,\'buyer\',$3,$4)',[userId,name,participant,loginContact]);
+  if(password!==undefined)await createCredential(db,userId,password);
   const workspaceKey=organization?(await createOrganization(db,{id:userId,name},participant as Activity,organization)).workspaceKey:'personal';
   await db.query('INSERT INTO onboarding_requests(scope,key_hash,payload_hash,user_id,workspace_key) VALUES(\'registration\',$1,$2,$3,$4)',[key,hash,userId,workspaceKey]);
   await db.query('COMMIT');return {userId,workspaceKey};
@@ -94,7 +101,7 @@ export async function registerLocalAccount(input:Record<string,unknown>,sessionH
 async function profile(db:Queryable,id:string):Promise<OrganizationProfile>{
  const row=(await db.query('SELECT * FROM organizations WHERE id=$1',[id])).rows[0];if(!row)throw new WorkspaceError('ORGANIZATION_NOT_FOUND',404);
  const history=(await db.query('SELECT id,action,from_status AS "fromStatus",to_status AS "toStatus",reason,actor_name AS "actorName",created_at AS "createdAt" FROM organization_events WHERE organization_id=$1 ORDER BY created_at,id',[id])).rows.map(x=>({...x,createdAt:new Date(x.createdAt).toISOString()}));
- return {id:row.id,name:row.name.en??row.name.ar??row.name.ru,city:row.city,workPhone:row.work_phone,description:row.description,activities:row.activities,status:row.review_status,version:row.version,contactPublished:false,history};
+ return {id:row.id,name:row.name.en??row.name.ar??row.name.ru,city:row.city,workPhone:row.work_phone,description:row.description,activities:row.activities,status:row.review_status,version:row.version,contactPublished:false,history,accountingMode:row.accounting_mode};
 }
 function permission(user:DemoUser,name:string){if(!user.workspace.permissions.includes(name))throw new WorkspaceError('FORBIDDEN',403);}
 export async function workspaceRoute(request:Request,path:string[],input:Record<string,unknown>,hash:string|null):Promise<unknown>{
@@ -111,7 +118,7 @@ export async function workspaceRoute(request:Request,path:string[],input:Record<
   if(!['personal','operator'].includes(input.workspaceKey)){const target=(await db.query(membershipSelect+' WHERE m.id=$1 AND m.user_id=$2 FOR SHARE OF m',[input.workspaceKey,user.id])).rows[0];if(!target||!validMember(target,identity.raw))throw new WorkspaceError('WORKSPACE_NOT_FOUND',404);}
   await db.query('UPDATE sessions SET workspace_key=$1 WHERE token_hash=$2',[input.workspaceKey,hash]);result=await readWorkspaceState(hash,db);
  }else if(request.method==='POST'&&route==='workspaces'){
-  keys(input,['activity','name','city','workPhone','idempotencyKey']);if(identity.raw.role==='operator')throw new WorkspaceError('FORBIDDEN',403);
+  keys(input,['activity','name','city','workPhone','idempotencyKey','branch']);if(identity.raw.role==='operator')throw new WorkspaceError('FORBIDDEN',403);
   if(!['store','workshop'].includes(String(input.activity)))fieldError('activity');const activity=input.activity as Activity;const data=orgInput(input);const key=idempotency(input.idempotencyKey);const payload=payloadHash({activity,...data});
   // Serialize account onboarding independently of the currently selected organization.
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['organization-create:'+user.id]);
@@ -121,7 +128,9 @@ export async function workspaceRoute(request:Request,path:string[],input:Record<
   await db.query('UPDATE sessions SET workspace_key=$1 WHERE token_hash=$2',[workspaceKey,hash]);result=await readWorkspaceState(hash,db);
  }else{
   if(user.workspace.accessLost)throw new WorkspaceError('WORKSPACE_ACCESS_REVOKED',403);
-  if(route==='workspaces/reviews'&&request.method==='GET'){permission(user,'organization.review');const rows=(await db.query("SELECT id FROM organizations WHERE created_by IS NOT NULL AND review_status<>'draft' ORDER BY updated_at DESC LIMIT 100")).rows;result={organizations:await Promise.all(rows.map(r=>profile(db,r.id)))};}
+  const branchResult=await branchRoute(db,request,path,input,identity,hash);
+  if(branchResult!==undefined)result=(branchResult as {branchContextChanged?:boolean}).branchContextChanged?await readWorkspaceState(hash,db):branchResult;
+  else if(route==='workspaces/reviews'&&request.method==='GET'){permission(user,'organization.review');const rows=(await db.query("SELECT id FROM organizations WHERE created_by IS NOT NULL AND review_status<>'draft' ORDER BY updated_at DESC LIMIT 100")).rows;result={organizations:await Promise.all(rows.map(r=>profile(db,r.id)))};}
   else if(path[1]==='reviews'&&path.length===3&&request.method==='POST'){
    permission(user,'organization.review');keys(input,['expectedVersion','status','reason']);if(!['active','changes_requested','suspended'].includes(String(input.status)))throw new WorkspaceError('INVALID_STATUS',422);const reason=text(input.reason,'reason',1000);const row=(await db.query('SELECT * FROM organizations WHERE id=$1 AND created_by IS NOT NULL FOR UPDATE',[path[2]])).rows[0];if(!row)throw new WorkspaceError('ORGANIZATION_NOT_FOUND',404);version(input.expectedVersion,row.version);
    const next=input.status as OrganizationStatus;const valid=next==='suspended'?['active'].includes(row.review_status):['in_review','suspended'].includes(row.review_status);if(!valid)throw new WorkspaceError('INVALID_TRANSITION',409);

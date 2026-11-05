@@ -1,13 +1,14 @@
 let expectedWorkspace:string|null=null;
+let expectedBranch:string|null=null;
 let expectedAccount:string|null=null;
-export function setApiWorkspace(key:string|null,accountId:string|null=null){expectedWorkspace=key;expectedAccount=accountId;}
+export function setApiWorkspace(key:string|null,accountId:string|null=null,branchId:string|null=null){expectedWorkspace=key;expectedAccount=accountId;expectedBranch=key&&key!=='personal'&&key!=='operator'?(branchId??'network'):null;}
 export type FieldError = { field: string; code: string };
 export class ApiError extends Error {
   constructor(public code: string, public fields: FieldError[] = [], public details?: unknown, public status?: number) { super(code); }
 }
 export async function api<T>(path: string, method = 'GET', body?: unknown, options?: { signal?: AbortSignal }): Promise<T> {
   let response: Response;
-  try { response = await fetch(`/api/${path}`, { method, headers: {...(body===undefined?{}:{'Content-Type':'application/json'}),...(expectedWorkspace?{'x-nurtech-workspace':expectedWorkspace}:{}),...(expectedAccount?{'x-nurtech-account':expectedAccount}:{})}, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal: options?.signal }); }
+  try { response = await fetch(`/api/${path}`, { method, headers: {...(body===undefined?{}:{'Content-Type':'application/json'}),...(expectedWorkspace?{'x-nurtech-workspace':expectedWorkspace}:{}),...(expectedAccount?{'x-nurtech-account':expectedAccount}:{}),...(expectedBranch?{'x-nurtech-branch':expectedBranch}:{})}, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal: options?.signal }); }
   catch (error) { if (options?.signal?.aborted) throw error; throw new ApiError('connectionError'); }
   let result;
   try { result = await response.json(); } catch (error) { if (options?.signal?.aborted) throw error; throw new ApiError('server_error'); }

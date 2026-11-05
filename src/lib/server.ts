@@ -1,3 +1,6 @@
+import {authenticateLocalAccount,LocalAuthError} from './local-auth';
+import {branchAccess} from './branches';
+import {publicBranchSql} from './public-branch';
 import {WorkspaceError,workspaceIdentity,readWorkspaceState,workspaceRoute,registerLocalAccount} from './workspaces';
 import type {Workspace} from './workspace-types';
 import {sellerRoute,SellerError} from './seller';
@@ -86,6 +89,10 @@ async function currentUser(request: Request, client?: PoolClient, lock = false):
   const expected=request.headers.get('x-nurtech-workspace');
   if(expected&&expected!==user.workspace.key)throw new WorkspaceError('WORKSPACE_CHANGED',409);
   await authorizeLegacyRequest(request,user,client);
+  if(user.workspace.kind==='store'){
+    const path=canonicalPaths.get(request)??[],route=path.join('/');
+    if(route!=='fitment/search')await branchAccess(client??pool,user,{expectedBranch:request.headers.get('x-nurtech-branch'),allowNetwork:request.method==='GET',permission:path[0]==='connector'?'seller.connector':path[0]==='store'?'seller.inventory':undefined});
+  }
   return user;
 }
 /** Enforce workspace boundaries inside the same transaction that holds live session and membership locks. */
@@ -139,17 +146,18 @@ async function requireOwner(request: Request, client?: PoolClient, lock = false)
   return user as DemoUser & { organizationId: string };
 }
 const offerSelect = `SELECT f.id, f.part_number AS "partNumber", f.brand, f.name, f.category, f.price::text, f.currency, f.quantity,
-  f.stock_status AS "stockStatus", o.city, o.name AS "storeName", f.organization_id AS "organizationId", f.checked_at AS "checkedAt", f.vat_included AS "vatIncluded"
-  FROM offers f JOIN organizations o ON o.id=f.organization_id`;
+  f.stock_status AS "stockStatus", b.city, f.branch_id AS "branchId", ${publicBranchSql} AS branch, o.name AS "storeName", f.organization_id AS "organizationId", f.checked_at AS "checkedAt", f.vat_included AS "vatIncluded"
+  FROM offers f JOIN organizations o ON o.id=f.organization_id JOIN organization_branches b ON b.id=f.branch_id AND b.organization_id=f.organization_id`;
 
-async function connectorSummary(organizationId: string) {
+async function connectorSummary(user:DemoUser) {
+  const organizationId=user.organizationId!;const branchIds=(await branchAccess(pool,user,{permission:'seller.connector',allowNetwork:true})).branchIds;
   const connector = (await pool.query('SELECT id,last_import_at AS "lastImportAt" FROM connectors WHERE organization_id=$1 ORDER BY id LIMIT 1', [organizationId])).rows[0];
   if (!connector) throw new ApiError('CONNECTOR_NOT_FOUND', 404);
-  const privateOffers = (await pool.query(offerSelect + ' WHERE f.organization_id=$1 AND f.connector_id=$2 AND f.is_fixture=false ORDER BY f.checked_at DESC, f.id LIMIT 100', [organizationId, connector.id])).rows;
-  const count = (await pool.query('SELECT count(*)::integer AS count FROM offers WHERE organization_id=$1 AND connector_id=$2 AND is_fixture=false', [organizationId, connector.id])).rows[0].count;
-  const recentRuns = (await pool.query('SELECT id,received,changed,skipped,completed_at AS "completedAt" FROM import_runs WHERE organization_id=$1 AND connector_id=$2 ORDER BY completed_at DESC LIMIT 5', [organizationId, connector.id])).rows;
+  const privateOffers = (await pool.query(offerSelect + ' WHERE f.organization_id=$1 AND f.connector_id=$2 AND f.is_fixture=false AND f.branch_id=ANY($3::text[]) ORDER BY f.checked_at DESC, f.id LIMIT 100', [organizationId, connector.id,branchIds])).rows;
+  const count = (await pool.query('SELECT count(*)::integer AS count FROM offers WHERE organization_id=$1 AND connector_id=$2 AND is_fixture=false AND branch_id=ANY($3::text[])', [organizationId, connector.id,branchIds])).rows[0].count;
+  const recentRuns = (await pool.query('SELECT id,received,changed,skipped,completed_at AS "completedAt" FROM import_runs WHERE organization_id=$1 AND connector_id=$2 AND branch_id=ANY($3::text[]) ORDER BY completed_at DESC LIMIT 5', [organizationId, connector.id,branchIds])).rows;
   return { id: connector.id, type: 'synthetic', status: 'not_connected', mode: 'manual_delta', realCrmConnected: false, publicationEnabled: false,
-    lastImportAt: connector.lastImportAt, privateOfferCount: count, privateOffers, recentRuns, sampleRecords: sampleRecords() };
+    lastImportAt: recentRuns[0]?.completedAt??null, privateOfferCount: count, privateOffers, recentRuns, sampleRecords: sampleRecords() };
 }
 function cookie(value: string, request: Request, clear = false) {
   return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${clear ? 0 : SESSION_SECONDS}${new URL(request.url).protocol === 'https:' ? '; Secure' : ''}`;
@@ -168,8 +176,10 @@ async function applyPreview(request: Request, previewId: string) {
   try {
     await client.query('BEGIN');
     const user = await requireOwner(request, client, true);
+    const access=await branchAccess(client,user,{permission:'seller.connector',newOperation:true});
     const preview = (await client.query('SELECT * FROM connector_previews WHERE id=$1 AND organization_id=$2 FOR UPDATE', [previewId, user.organizationId])).rows[0];
     if (!preview) throw new ApiError('PREVIEW_NOT_FOUND', 404);
+    if(preview.branch_id!==access.branch!.id)throw new WorkspaceError('BRANCH_CHANGED',409);
     const organization = (await client.query('SELECT restricted FROM organizations WHERE id=$1 FOR UPDATE', [user.organizationId])).rows[0];
     if (!organization || organization.restricted) throw new ApiError('STORE_RESTRICTED', 403);
     // Serialize all delta runs for a source, not just repeated clicks on one preview.
@@ -191,23 +201,24 @@ async function applyPreview(request: Request, previewId: string) {
         if (event.payload_hash !== hash) throw new ApiError('EVENT_CONFLICT', 409);
         skipped++; continue;
       }
-      const prior = (await client.query('SELECT id,source_revision,is_fixture FROM offers WHERE connector_id=$1 AND warehouse_id=$2 AND external_offer_id=$3 FOR UPDATE', [preview.connector_id, record.warehouseId, record.externalOfferId])).rows[0];
+      const prior = (await client.query('SELECT id,source_revision,is_fixture,branch_id FROM offers WHERE connector_id=$1 AND warehouse_id=$2 AND external_offer_id=$3 FOR UPDATE', [preview.connector_id, record.warehouseId, record.externalOfferId])).rows[0];
+      if(prior&&prior.branch_id!==access.branch!.id)throw new WorkspaceError('BRANCH_CHANGED',409);
       if (prior?.is_fixture) throw new ApiError('RESERVED_EXTERNAL_ID', 409);
       const stale = !!prior && prior.source_revision >= record.revision;
       if (stale) skipped++;
       else {
-        await client.query(`INSERT INTO offers(id,organization_id,connector_id,warehouse_id,external_offer_id,part_number,brand,name,category,price,currency,vat_included,quantity,stock_status,source_revision,source_updated_at,checked_at,is_fixture,published)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now(),false,false)
+        await client.query(`INSERT INTO offers(id,organization_id,connector_id,warehouse_id,external_offer_id,part_number,brand,name,category,price,currency,vat_included,quantity,stock_status,source_revision,source_updated_at,checked_at,is_fixture,published,branch_id)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now(),false,false,$17)
           ON CONFLICT (connector_id,warehouse_id,external_offer_id) DO UPDATE SET part_number=EXCLUDED.part_number,brand=EXCLUDED.brand,name=EXCLUDED.name,category=EXCLUDED.category,
           price=EXCLUDED.price,currency=EXCLUDED.currency,vat_included=EXCLUDED.vat_included,quantity=EXCLUDED.quantity,stock_status=EXCLUDED.stock_status,
           source_revision=EXCLUDED.source_revision,source_updated_at=EXCLUDED.source_updated_at,checked_at=now(),published=false,is_fixture=false`,
-          [prior?.id ?? randomUUID(), user.organizationId, preview.connector_id, record.warehouseId, record.externalOfferId, record.partNumber, record.brand, record.name, record.category, record.price, record.currency, record.vatIncluded, record.quantity, record.stockStatus, record.revision, record.sourceUpdatedAt]);
+          [prior?.id ?? randomUUID(), user.organizationId, preview.connector_id, record.warehouseId, record.externalOfferId, record.partNumber, record.brand, record.name, record.category, record.price, record.currency, record.vatIncluded, record.quantity, record.stockStatus, record.revision, record.sourceUpdatedAt,access.branch!.id]);
         changed++;
       }
       await client.query('INSERT INTO connector_events(connector_id,event_id,payload_hash,record,disposition) VALUES($1,$2,$3,$4,$5)', [preview.connector_id, record.eventId, hash, record, stale ? 'stale' : 'applied']);
     }
     const runId = randomUUID();
-    await client.query('INSERT INTO import_runs(id,preview_id,organization_id,connector_id,received,changed,skipped) VALUES($1,$2,$3,$4,$5,$6,$7)', [runId, previewId, user.organizationId, preview.connector_id, records.length, changed, skipped]);
+    await client.query('INSERT INTO import_runs(id,preview_id,organization_id,connector_id,received,changed,skipped,branch_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)', [runId, previewId, user.organizationId, preview.connector_id, records.length, changed, skipped,access.branch!.id]);
     await client.query('UPDATE connector_previews SET applied_at=now() WHERE id=$1 AND organization_id=$2', [previewId, user.organizationId]);
     await client.query('UPDATE connectors SET last_import_at=now() WHERE id=$1 AND organization_id=$2', [preview.connector_id, user.organizationId]);
     await client.query('INSERT INTO audit_events(id,user_id,organization_id,action,entity_id) VALUES($1,$2,$3,$4,$5)', [randomUUID(), user.id, user.organizationId, 'synthetic_import_applied', runId]);
@@ -233,6 +244,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
     requireLocalDemo(request);
     const route = path.join('/');
     if(path[0]==='workspaces')return json(await workspaceRoute(request,path,request.method==='GET'?{}:await body(request),tokenHash(request)));
+    if(route==='auth/login'&&request.method==='POST'){const result=await authenticateLocalAccount(await body(request));return await establishSession(request,result.userId,result.workspaceKey);}
     if(route==='registration'&&request.method==='POST'){
       const registered=await registerLocalAccount(await body(request),tokenHash(request));
       return await establishSession(request,registered.userId,registered.workspaceKey);
@@ -245,9 +257,9 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
       const identity=await workspaceIdentity(tokenHash(request),undefined,false,true);
       const user=identity?.user??null;
       const workspaceState=user?await readWorkspaceState(tokenHash(request)):null;
-      const offers = (await pool.query(offerSelect + ' WHERE f.is_fixture=true AND f.published=true AND o.restricted=false AND o.public_listing=true ORDER BY f.id')).rows;
+      const offers = (await pool.query(offerSelect + ' WHERE f.is_fixture=true AND f.published=true AND o.restricted=false AND o.public_listing=true AND b.status=\'active\' ORDER BY f.id')).rows;
       const organizations = (await pool.query('SELECT id,name,city,true AS demo FROM organizations WHERE restricted=false AND public_listing=true ORDER BY id')).rows;
-      return json({ user, workspaceState, demo: true, offers: offers.map(offer => ({...offer, comparisonIdentity: fixtureComparison(offer)})), organizations, connector: user?.role === 'owner' && !user.workspace.accessLost && user.workspace.permissions.includes('seller.connector') && user.organizationId ? await connectorSummary(user.organizationId) : null });
+      return json({ user, workspaceState, demo: true, offers: offers.map(offer => ({...offer, comparisonIdentity: fixtureComparison(offer)})), organizations, connector: user?.role === 'owner' && !user.workspace.accessLost && !user.workspace.branchAccessLost && user.workspace.permissions.includes('seller.connector') && user.organizationId ? await connectorSummary(user) : null });
     }
     if (route === 'session' && request.method === 'POST') {
       const input = await body(request);
@@ -291,7 +303,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
     }
     if (route === 'connector' && request.method === 'GET') {
       const user = await requireOwner(request);
-      return json({ connector: await connectorSummary(user.organizationId) });
+      return json({ connector: await connectorSummary(user) });
     }
     if (route === 'connector/preview' && request.method === 'POST') {
       const input = await body(request);
@@ -302,10 +314,11 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
       try {
         await client.query('BEGIN');
         const user = await requireOwner(request, client, true);
+        const access=await branchAccess(client,user,{permission:'seller.connector',newOperation:true});
         const connector = (await client.query('SELECT id FROM connectors WHERE organization_id=$1 ORDER BY id LIMIT 1', [user.organizationId])).rows[0];
         if (!connector) throw new ApiError('CONNECTOR_NOT_FOUND', 404);
         const id = randomUUID();
-        await client.query('INSERT INTO connector_previews(id,organization_id,connector_id,created_by,records,errors,valid,total,accepted) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)', [id, user.organizationId, connector.id, user.id, JSON.stringify(validated.records), JSON.stringify(validated.errors), validated.valid, validated.total, validated.accepted]);
+        await client.query('INSERT INTO connector_previews(id,organization_id,connector_id,created_by,records,errors,valid,total,accepted,branch_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [id, user.organizationId, connector.id, user.id, JSON.stringify(validated.records), JSON.stringify(validated.errors), validated.valid, validated.total, validated.accepted,access.branch!.id]);
         await client.query('COMMIT');
         return json({ previewId: id, ...validated });
       } catch (error) { await client.query('ROLLBACK'); throw error; }
@@ -318,6 +331,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
     }
     throw new ApiError('NOT_FOUND', 404);
   } catch (error) {
+    if(error instanceof LocalAuthError)return json({error:{code:error.code,...(error.fields?{fields:error.fields}:{})}},error.status);
     if(error instanceof WorkspaceError)return json({error:{code:error.code,...(error.fields?{fields:error.fields}:{}),...(error.details?{details:error.details}:{})}},error.status);
     if(error instanceof SellerError)return json({error:{code:error.code}},error.status);
     if(error instanceof VehicleError) return json({error:{code:error.code,...(error.details?{details:error.details}:{})}},error.status);

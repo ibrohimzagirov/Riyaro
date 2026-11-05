@@ -1,3 +1,4 @@
+import type {PublicBranch} from './public-branch';
 import type { ComparisonIdentity } from './catalog-comparison';
 
 export type VehicleDetails = { make?: string; model?: string; year?: number; engine?: string; body?: string; transmission?: string; trim?: string };
@@ -17,7 +18,7 @@ export type Vehicle = VehicleSnapshot & { vinOriginal: string; createdAt: string
 /** Safe for labels; never contains the full VIN. */
 export type VehicleLabel = Pick<VehicleSnapshot, 'id' | 'version' | 'nickname' | 'vinLast4' | 'details'>;
 export type OfferBinding = {
-  offerId: string; organizationId: string; partNumber: string; brand: string; category: string;
+  branchId?:string;branch?:PublicBranch|null;offerId: string; organizationId: string; partNumber: string; brand: string; category: string;
   comparisonIdentity: ComparisonIdentity | null; price: string; currency: string; vatIncluded: boolean;
   sourceRevision: number; sourceUpdatedAt: string; stockStatus?: string; availableQuantity?: number | null; checkedAt?: string;
 };
@@ -37,7 +38,7 @@ export type FitmentRequestEvent = {
   offer: OfferBinding | null; evidence: FitmentEvidence | null; validUntil: string | null; createdAt: string;
 };
 export type FitmentRequest = {
-  id: string; buyerId: string; buyerName: string; organizationId: string;
+  id: string; buyerId: string; buyerName: string; organizationId: string;branchId?:string;branch?:PublicBranch|null;
   storeName: { ar: string; en: string; ru: string }; city: string;
   vehicle: VehicleSnapshot | null; contextMode: 'general' | 'vehicle'; linkedOrderId: string | null; offerId: string | null; query: string | null; category: string | null;
   message: string | null; status: 'submitted' | 'confirmed' | 'need_info' | 'unavailable';

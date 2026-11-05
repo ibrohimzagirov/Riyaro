@@ -154,7 +154,7 @@ test('private store changes stay in the owner organization and remain a draft', 
 
 test('a preview belonging to another organization is not usable by the owner', async () => {
   const id = await preview(fixture('tenant'));
-  await pool.query('UPDATE connector_previews SET organization_id=$1,connector_id=$2 WHERE id=$3', ['demo-jeddah', 'connector-demo-jeddah', id]);
+  await pool.query("UPDATE connector_previews SET organization_id=$1,connector_id=$2,branch_id='branch-demo-jeddah' WHERE id=$3", ['demo-jeddah', 'connector-demo-jeddah', id]);
   const result = await apply(id);
   assert.ok([403, 404].includes(result.response.status));
   assert.equal((await pool.query('SELECT id FROM offers WHERE external_offer_id=$1', [`${run}-tenant`])).rowCount, 0);
@@ -294,7 +294,7 @@ async function tradingActor(role: 'buyer' | 'owner' | 'staff' | 'operator' = 'bu
   // Each browser session has an explicit mode. A store account keeps a separate
   // personal session so these tests never silently switch mode for API requests.
   const membershipId = organizationId ? `membership-${id}` : null;
-  if (membershipId) await pool.query("INSERT INTO organization_memberships(id,user_id,organization_id,activity,role,permissions,legacy_bound) VALUES($1,$2,$3,'store',$4,$5,true)", [membershipId, id, organizationId, role, role === 'owner' ? ['organization.manage','team.manage','seller.orders','seller.inventory','seller.messages','seller.connector'] : ['seller.orders','seller.inventory','seller.messages']]);
+  if (membershipId) await pool.query("INSERT INTO organization_memberships(id,user_id,organization_id,activity,role,permissions,legacy_bound) VALUES($1,$2,$3,'store',$4,$5,true)", [membershipId, id, organizationId, role, role === 'owner' ? ['organization.manage','team.manage','price.edit','seller.orders','seller.inventory','seller.messages','seller.connector'] : ['seller.orders','seller.inventory','seller.messages']]);
   await pool.query("INSERT INTO sessions(token_hash,user_id,expires_at,workspace_key) VALUES($1,$2,now()+interval '1 hour',$3)", [createHash('sha256').update(token).digest('hex'), id, role === 'operator' ? 'operator' : 'personal']);
   const cookie = `nurtech_local_session=${token}`;
   let storeCookie = '';
@@ -494,7 +494,11 @@ test('seller can propose a new immutable quote; only the exact current version c
   await pool.query("SELECT setval('order_events_id_seq',$1::bigint,true)", [(boundary - 2n).toString()]);
   try {
     const order = await placeOrder(person.cookie);
-    const quoted = await orderAction(staff, order.id, 'quote', order.version, { items: quoteItems(order) });
+    // Price changes are now explicit: the legacy employee keeps order access without price.edit.
+    const denied = await orderAction(staff, order.id, 'quote', order.version, { items: quoteItems(order) });
+    assert.equal(denied.response.status, 403);
+    assert.equal(denied.payload.error.code, 'FORBIDDEN');
+    const quoted = await orderAction(owner, order.id, 'quote', order.version, { items: quoteItems(order) });
     assert.equal(quoted.response.status, 200);
     assert.equal(quoted.payload.order.status, 'awaiting_customer');
     assert.equal(quoted.payload.order.version, 2);
@@ -520,7 +524,7 @@ test('two seller tabs cannot silently replace each other’s quote', async () =>
   const order = await placeOrder(person.cookie);
   const results = await Promise.all([
     orderAction(owner, order.id, 'quote', 1, { items: quoteItems(order, '60.00') }),
-    orderAction(staff, order.id, 'quote', 1, { items: quoteItems(order, '70.00') }),
+    orderAction(owner, order.id, 'quote', 1, { items: quoteItems(order, '70.00') }),
   ]);
   assert.deepEqual(results.map(result => result.response.status).sort(), [200, 409]);
   const saved = await request('GET', `orders/${order.id}`, undefined, person.cookie);
@@ -536,7 +540,7 @@ test('buyer acceptance racing a newer seller quote cannot accept unseen terms', 
   assert.equal(firstQuote.response.status, 200);
   const results = await Promise.all([
     orderAction(person.cookie, order.id, 'accept', 2),
-    orderAction(staff, order.id, 'quote', 2, { items: quoteItems(order, '72.00') }),
+    orderAction(owner, order.id, 'quote', 2, { items: quoteItems(order, '72.00') }),
   ]);
   assert.deepEqual(results.map(result => result.response.status).sort(), [200, 409]);
   const saved = (await request('GET', `orders/${order.id}`, undefined, person.cookie)).payload.order;

@@ -1,7 +1,7 @@
 import type {Locale} from './i18n';
 const copy = {
   "ru": {
-    "demoExitNotice": "Новый учебный аккаунт действует в этой сессии до 8 часов. После выхода или выбора другого профиля повторный вход пока недоступен; сохранённые данные остаются в базе.",
+    "demoExitNotice": "В аккаунт, созданный с паролем, можно войти повторно по контакту входа и паролю. Подтверждение контакта и восстановление доступа пока недоступны.",
     "account": "Аккаунт и кабинеты",
     "register": "Создать аккаунт",
     "demoProfiles": "Учебные профили для проверки",
@@ -25,7 +25,7 @@ const copy = {
     "refresh": "Обновить"
   },
   "en": {
-    "demoExitNotice": "A new demo account is available in this session for up to 8 hours. After leaving or choosing another profile, signing back in is not yet available; saved records remain in the database.",
+    "demoExitNotice": "Accounts created with a password support signing back in with the sign-in contact and password. Contact verification and account recovery are not available yet.",
     "account": "Account and workspaces",
     "register": "Create account",
     "demoProfiles": "Demo profiles for testing",
@@ -49,7 +49,7 @@ const copy = {
     "refresh": "Refresh"
   },
   "ar": {
-    "demoExitNotice": "يتاح الحساب التجريبي الجديد في هذه الجلسة لمدة تصل إلى 8 ساعات. بعد الخروج أو اختيار حساب آخر، لا تتوفر إعادة الدخول بعد؛ وتبقى البيانات المحفوظة في قاعدة البيانات.",
+    "demoExitNotice": "يمكن الدخول مجددًا إلى الحسابات التي أُنشئت بكلمة مرور باستخدام وسيلة الدخول وكلمة المرور. التحقق من وسيلة الاتصال واستعادة الوصول غير متاحين بعد.",
     "account": "الحساب ومساحات العمل",
     "register": "إنشاء حساب",
     "demoProfiles": "حسابات تجريبية للاختبار",

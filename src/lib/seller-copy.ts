@@ -1,3 +1,4 @@
+import {branchErrorMessage} from './branch-error-copy';
 import type {Locale} from './i18n';
 const ru={
  sectionMenu:'Текущий раздел', runId:'Номер партии', rejectedRecords:'Отклонено', errorRow:'Строка', errorBatch:'Вся партия', errorField:'Поле', sourceValue:'Значение источника', valueNotRetained:'Исходное значение не сохранялось', newPreview:'Начать новую проверку', newPreviewHint:'Откроется новый учебный пример. Измените нужные поля и проверьте снова. Старая партия и причины ошибок останутся в истории.', previewStarted:'Открыт новый учебный пример ниже. Внесите изменения и нажмите «Проверить этот пример». История предыдущей партии сохранена.', errorHistoryHint:'Сохранённые результаты последних 10 проверок с ошибками. Откройте партию, чтобы увидеть каждую причину.',
@@ -13,4 +14,4 @@ const ar:typeof ru={
 };
 export type SellerCopyKey=keyof typeof ru;
 export const sellerCopy=(locale:Locale,key:SellerCopyKey)=>({ru,en,ar})[locale][key];
-export const sellerError=(locale:Locale,code:string)=>sellerCopy(locale,code==='VERSION_CONFLICT'?'conflict':['AUTH_REQUIRED','FORBIDDEN','STORE_RESTRICTED'].includes(code)?'noAccess':code.startsWith('INVALID')?'invalid':'error');
+export const sellerError=(locale:Locale,code:string)=>branchErrorMessage(locale,code)??sellerCopy(locale,code==='VERSION_CONFLICT'?'conflict':['AUTH_REQUIRED','FORBIDDEN','STORE_RESTRICTED'].includes(code)?'noAccess':code.startsWith('INVALID')?'invalid':'error');

@@ -1,4 +1,4 @@
-export const appViews=['catalog','saved','store','cart','orders','seller','messages','fitment','register','organization','reviews'] as const;
+export const appViews=['catalog','saved','store','cart','orders','seller','messages','fitment','register','login','branches','organization','reviews'] as const;
 export type AppView=typeof appViews[number];
 export type NavigationState={view:AppView;orderId:string|null;requestId:string|null;sellerTab:string;query:string;brand:string;category:string;stockOnly:boolean;sort:string;city:string;vehicleId:string|null};
 const uuid=(s:string|null)=>s&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s)?s:null;

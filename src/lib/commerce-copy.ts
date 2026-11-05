@@ -1,3 +1,4 @@
+import {branchErrorMessage} from './branch-error-copy';
 import type {Locale} from './i18n';
 const ru = {
  general:'Без привязки к машине. Совместимость не проверена.', generalShort:'Без автомобиля · совместимость не проверена',
@@ -53,6 +54,7 @@ const ar:Record<keyof typeof ru,string> = {
 export type CommerceKey=keyof typeof ru;
 export function commerceCopy(locale:Locale,key:CommerceKey){return ({ru,en,ar})[locale][key];}
 export function commerceError(locale:Locale,code:string){
+ const branchMessage=branchErrorMessage(locale,code);if(branchMessage)return branchMessage;
  if(code.includes('EXPIRED'))return commerceCopy(locale,'proposalExpired');
  if(code.includes('CONFLICT')||code.includes('CHANGED'))return commerceCopy(locale,'conflict');
  if(code==='FORBIDDEN'||code==='AUTH_REQUIRED')return commerceCopy(locale,'noPermission');

@@ -90,6 +90,9 @@ export async function migrateAndSeed(): Promise<void> {
         VALUES($1,$2,$3,'main',$4,$5,$6,$7,$8,$9,true,$10,$11,$12,$12,true,true) ON CONFLICT DO NOTHING`,
         ['fixture-' + (i + 1), store.id, 'connector-' + store.id, 'fixture-' + (i + 1), partNumber, brand, name, category, price, quantity, stockStatus, checkedAt]);
     }
+    const {bootstrapOrganizationBranches}=await import('./branches');
+    await bootstrapOrganizationBranches(client);
+    for(const table of ['offers','trade_orders','fitment_requests'])await client.query(`UPDATE ${table} t SET branch_id=b.id FROM organization_branches b WHERE t.branch_id IS NULL AND b.organization_id=t.organization_id AND b.is_primary`);
     await client.query('COMMIT');
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
