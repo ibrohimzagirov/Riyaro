@@ -119,7 +119,9 @@ export function parseGithubOrigin(origin) {
 
 function spawnGit(spawnImpl, cwd, args) {
   try {
-    return spawnImpl('git', args, { cwd, encoding: 'utf8', timeout: REQUEST_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
+    // Uploading imported history and running the pre-push hook takes longer than a CRM read.
+    const timeout = args[0] === 'push' ? 120_000 : REQUEST_TIMEOUT_MS;
+    return spawnImpl('git', args, { cwd, encoding: 'utf8', timeout, maxBuffer: 1024 * 1024 });
   } catch {
     fail(`Не удалось выполнить git ${args[0]}`);
   }
