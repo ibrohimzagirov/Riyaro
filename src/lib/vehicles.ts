@@ -1,10 +1,11 @@
+import {purchasingTerms,searchQuantity,pricePage,comparePurchasePrices,PriceOrderError} from './price-order';
 import {publicBranchSql,samePublicBranch,type PublicBranch} from './public-branch';
 import {documentBranchIds,requireDocumentBranch} from './document-branch';
 import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { pool } from './db';
-import { fixtureComparison } from './catalog-comparison';
-import { matchesPartSearch } from './search';
+import {offerComparison,hasUnchangedFixtureIdentity,priceColumnsSql,type OfferPurchaseMetadata} from './offer-purchase';
+import { matchesPartSearch,normalizeSearch } from './search';
 import { historyPage, historyTimestamp } from './history-pagination';
 import type { DemoUser } from './server';
 import { demoFitmentMap, demoVehicleScenarios, resolveDemoVin, vehicleProvider } from './vin-provider';
@@ -101,17 +102,17 @@ async function garageLock(client: PoolClient, userId: string) {
   return (await client.query('SELECT vehicle_id,city FROM vehicle_contexts WHERE owner_id=$1 FOR UPDATE', [userId])).rows[0];
 }
 const offerSelect = `SELECT f.id, f.organization_id AS "organizationId", o.name AS "storeName", b.city,f.branch_id AS "branchId",${publicBranchSql} AS branch,
-  f.part_number AS "partNumber",f.brand,f.name,f.category,f.price::text,f.currency,f.vat_included AS "vatIncluded",
+  f.part_number AS "partNumber",f.brand,f.name,f.category,f.price::text,f.currency,f.vat_included AS "vatIncluded",${priceColumnsSql},
   f.quantity,f.stock_status AS "stockStatus",f.checked_at AS "checkedAt",f.source_revision AS "sourceRevision",
   f.source_updated_at AS "sourceUpdatedAt" FROM offers f JOIN organizations o ON o.id=f.organization_id JOIN organization_branches b ON b.id=f.branch_id AND b.organization_id=f.organization_id`;
-type OfferRow = {
+type OfferRow = OfferPurchaseMetadata & {
   id: string; organizationId: string; branchId:string;branch:PublicBranch; storeName: { ar: string; en: string; ru: string }; city: string;
   partNumber: string; brand: string; name: { ar: string; en: string; ru: string }; category: string;
-  price: string; currency: string; vatIncluded: boolean; quantity: number | null; stockStatus: string;
+  price: string|null; currency: string; vatIncluded: boolean; quantity: number | null; stockStatus: string;
   sourceRevision: number; sourceUpdatedAt: string; checkedAt: string;
 };
 function offerView(row: OfferRow) {
-  return { ...row, checkedAt: iso(row.checkedAt), sourceUpdatedAt: iso(row.sourceUpdatedAt), comparisonIdentity: fixtureComparison(row) };
+  return { ...row, checkedAt: iso(row.checkedAt), sourceUpdatedAt: iso(row.sourceUpdatedAt), comparisonIdentity: offerComparison(row) };
 }
 async function offerById(client: PoolClient, offerId: string,allowClosing=false): Promise<OfferRow> {
   const row = (await client.query(offerSelect + ' WHERE f.id=$1 AND f.published=true AND f.is_fixture=true AND o.restricted=false AND o.public_listing=true AND (b.status=\'active\' OR ($2::boolean AND b.status=\'closing\')) FOR SHARE OF f,o,b', [offerId,allowClosing])).rows[0];
@@ -120,12 +121,12 @@ async function offerById(client: PoolClient, offerId: string,allowClosing=false)
 }
 function binding(row: OfferRow): OfferBinding {
   return { offerId: row.id, organizationId: row.organizationId, branchId:row.branchId,branch:row.branch,partNumber: row.partNumber, brand: row.brand, category: row.category,
-    comparisonIdentity: fixtureComparison(row), price: row.price, currency: row.currency, vatIncluded: row.vatIncluded,
+    comparisonIdentity: offerComparison(row), price: row.price, currency: row.currency, vatIncluded: row.vatIncluded,salePackQuantity:row.salePackQuantity,minimumSalePacks:row.minimumSalePacks,partKind:row.partKind,
     sourceRevision: row.sourceRevision, sourceUpdatedAt: iso(row.sourceUpdatedAt), stockStatus: row.stockStatus, availableQuantity: row.quantity, checkedAt: iso(row.checkedAt) };
 }
 function sameBinding(a: OfferBinding, b: OfferBinding) {
   return samePublicBranch(a.branch,b.branch) && a.offerId === b.offerId && a.organizationId === b.organizationId && a.partNumber === b.partNumber && a.brand === b.brand && a.category === b.category &&
-    a.price === b.price && a.currency === b.currency && a.vatIncluded === b.vatIncluded && a.sourceRevision === b.sourceRevision && a.sourceUpdatedAt === b.sourceUpdatedAt &&
+    (a.salePackQuantity??1)===(b.salePackQuantity??1) && (a.minimumSalePacks??1)===(b.minimumSalePacks??1) && (a.partKind??'unspecified')===(b.partKind??'unspecified') && a.price === b.price && a.currency === b.currency && a.vatIncluded === b.vatIncluded && a.sourceRevision === b.sourceRevision && a.sourceUpdatedAt === b.sourceUpdatedAt &&
     (a.comparisonIdentity === null && b.comparisonIdentity === null || !!a.comparisonIdentity && !!b.comparisonIdentity && a.comparisonIdentity.condition === b.comparisonIdentity.condition && a.comparisonIdentity.saleUnit === b.comparisonIdentity.saleUnit && a.comparisonIdentity.packQuantity === b.comparisonIdentity.packQuantity && a.comparisonIdentity.variant === b.comparisonIdentity.variant);
 }
 /** Authoritative, user-scoped evidence. No VIN leaves this process. */
@@ -133,11 +134,12 @@ export async function getFitmentEvidence(client: PoolClient, userId: string, veh
   // Validate supplied snapshots too: callers cannot borrow another buyer's configuration.
   const owned = await getVehicleSnapshot(client, userId, vehicle.id, vehicle.version);
   if (owned.vin !== vehicle.vin || owned.resolution.configurationId !== vehicle.resolution.configurationId || JSON.stringify(owned.details) !== JSON.stringify(vehicle.details)) throw new VehicleError('VEHICLE_CONTEXT_CHANGED', 409);
-  const current = binding(await offerById(client, offerId,allowClosing));
+  const currentRow=await offerById(client,offerId,allowClosing);
+  const current = binding(currentRow);
   const evidence: FitmentEvidence[] = [];
   const mapping = owned.resolution.configurationId && owned.resolution.status === 'resolved' ? demoFitmentMap[owned.resolution.configurationId] : undefined;
   // Source revision and fixture identity must still equal the explicitly mapped dataset.
-  if (mapping && current.sourceRevision === 1 && current.comparisonIdentity) {
+  if (mapping && current.sourceRevision === 1 && hasUnchangedFixtureIdentity(currentRow)) {
     const verdict = mapping.compatible.includes(offerId) ? 'compatible' : mapping.incompatible.includes(offerId) ? 'incompatible' : null;
     if (verdict) evidence.push({ id: `${vehicleProvider.id}:${owned.resolution.configurationId}:${offerId}`, kind: 'demo_source', verdict,
       vehicleId: owned.id, vehicleVersion: owned.version, configurationId: owned.resolution.configurationId,
@@ -193,7 +195,7 @@ async function addEvent(client: PoolClient, id: string, eventVersion: number, de
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [id, eventVersion, decision, user.id, user.name, user.role, message, offer, evidence, validUntil]);
 }
 async function searchOffers(client: PoolClient, input: Record<string, unknown>, user: DemoUser | null) {
-  keys(input, ['vehicleId', 'vehicleVersion', 'city', 'query', 'category', 'brand', 'stockOnly']);
+  keys(input, ['vehicleId', 'vehicleVersion', 'city', 'query', 'category', 'brand', 'stockOnly','requestedQuantity','condition','partKind','limit','cursor','offerId','savedParts']);
   const hasVehicle = input.vehicleId !== null && input.vehicleId !== undefined && input.vehicleId !== '';
   let vehicle: VehicleSnapshot | null = null;
   if (hasVehicle) {
@@ -204,20 +206,47 @@ async function searchOffers(client: PoolClient, input: Record<string, unknown>, 
   const query = text(input.query, 200) ?? '';
   const category = text(input.category, 60) ?? '';
   const brand = text(input.brand, 100) ?? '';
+  const requestedQuantity=searchQuantity(input.requestedQuantity);
+  const offerId=text(input.offerId,100);
+  if(input.offerId!==undefined&&!offerId)throw new VehicleError('INVALID_OFFER',422);
+  let savedParts:Set<string>|null=null;
+  if(input.savedParts!==undefined){
+    if(!Array.isArray(input.savedParts)||input.savedParts.length>500)throw new VehicleError('INVALID_INPUT',422);
+    savedParts=new Set(input.savedParts.map(raw=>{
+      if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new VehicleError('INVALID_INPUT',422);
+      const part=raw as Record<string,unknown>;keys(part,['brand','partNumber']);
+      return JSON.stringify([normalizeSearch(text(part.brand,100,'INVALID_INPUT',true)!),normalizeSearch(text(part.partNumber,100,'INVALID_INPUT',true)!)]);
+    }));
+  }
+  const condition=input.condition===undefined||input.condition===null||input.condition===''?null:input.condition;
+  if(condition!==null&&!['new','used','remanufactured'].includes(String(condition)))throw new VehicleError('INVALID_CONDITION',422);
+  const partKind=input.partKind===undefined||input.partKind===null||input.partKind===''?null:input.partKind;
+  if(partKind!==null&&!['original','analog','unspecified'].includes(String(partKind)))throw new VehicleError('INVALID_PART_KIND',422);
   if (input.stockOnly !== undefined && typeof input.stockOnly !== 'boolean') throw new VehicleError('INVALID_INPUT', 422);
-  const candidates: OfferRow[] = (await client.query(offerSelect + ` WHERE f.published=true AND f.is_fixture=true AND o.restricted=false AND o.public_listing=true AND b.status=\'active\' AND ($1::text IS NULL OR b.city=$1)
-    AND ($2='' OR f.category=$2) AND ($3='' OR f.brand=$3) AND ($4=false OR f.stock_status='in_stock') ORDER BY f.id FOR SHARE OF f,o,b`, [city, category, brand, input.stockOnly === true])).rows;
-  const offers = []; const unknownOffers = [];
+  const candidates: OfferRow[] = (await client.query(offerSelect + ` WHERE f.published=true AND f.is_fixture=true AND o.restricted=false AND o.public_listing=true AND b.status='active' AND ($1::text IS NULL OR b.city=$1)
+    AND ($2='' OR f.category=$2) AND ($3='' OR f.brand=$3) AND ($4=false OR f.stock_status='in_stock') AND ($5::text IS NULL OR f.id=$5) ORDER BY f.id FOR SHARE OF f,o,b`, [city, category, brand, input.stockOnly === true,offerId])).rows;
+  const offers = []; const unknownOffers = [];const taxUnspecifiedOffers=[];
   for (const row of candidates) {
     if (!matchesPartSearch(row, query)) continue;
+    if(savedParts&&!savedParts.has(JSON.stringify([normalizeSearch(row.brand),normalizeSearch(row.partNumber)])))continue;
+    const view=offerView(row);
+    if(condition&&(row.itemCondition??view.comparisonIdentity?.condition)!==condition||partKind&&row.partKind!==partKind)continue;
+    const purchaseTerms=purchasingTerms(row.price,requestedQuantity,row.salePackQuantity,row.minimumSalePacks);if(!purchaseTerms)continue;
+    // An in-stock listing must have enough sale packs for the requested purchasing volume.
+    if(row.stockStatus==='in_stock'&&(row.quantity===null||row.quantity<purchaseTerms.salePacks))continue;
     const fitment: FitmentResult = vehicle ? await getFitmentEvidence(client, user!.id, vehicle, row.id) : { status: 'not_checked', evidence: [], reason: 'NO_VEHICLE_SELECTED' };
-    const item = { ...offerView(row), fitment };
-    if (!vehicle || fitment.status === 'source_confirmed' || fitment.status === 'seller_confirmed') offers.push(item);
+    const item = { ...view, fitment,purchaseTerms };
+    if (!vehicle || fitment.status === 'source_confirmed' || fitment.status === 'seller_confirmed') {
+      if(purchaseTerms.priceState==='known'&&row.vatIncluded!==true)taxUnspecifiedOffers.push(item);else offers.push(item);
+    }
     else if (fitment.status === 'needs_check') unknownOffers.push(item);
   }
   const storesForCheck = (await client.query(`SELECT o.id,o.name,b.city,b.id AS "branchId",b.name AS "branchName",${publicBranchSql} AS branch FROM organizations o JOIN organization_branches b ON b.organization_id=o.id WHERE o.restricted=false AND o.public_listing=true AND b.status='active' AND EXISTS(SELECT 1 FROM offers available WHERE available.organization_id=o.id AND available.branch_id=b.id AND available.published AND available.is_fixture) AND ($1::text IS NULL OR b.city=$1) ORDER BY o.id,b.id FOR SHARE OF o,b`, [city])).rows;
-  return { vehicleId: vehicle?.id ?? null, vehicleVersion: vehicle?.version ?? null, city, resolution: vehicle?.resolution ?? null,
-    status: !vehicle ? 'general' : vehicle.resolution.status === 'resolved' ? 'ready' : vehicle.resolution.status, offers, unknownOffers, storesForCheck, provider: vehicleProvider };
+  const scope={account:user?.id??null,vehicleId:vehicle?.id??null,vehicleVersion:vehicle?.version??null,city,query,category,brand,condition,partKind,requestedQuantity,offerId,savedParts:savedParts?[...savedParts].sort():null,stockOnly:input.stockOnly===true};
+  const page=pricePage(offers,scope,input);
+  return { vehicleId: vehicle?.id ?? null, vehicleVersion: vehicle?.version ?? null, city, resolution: vehicle?.resolution ?? null,requestedQuantity,
+    status: !vehicle ? 'general' : vehicle.resolution.status === 'resolved' ? 'ready' : vehicle.resolution.status,...page,
+    unknownOffers:unknownOffers.sort(comparePurchasePrices),taxUnspecifiedOffers:taxUnspecifiedOffers.sort(comparePurchasePrices),storesForCheck,provider:vehicleProvider };
 }
 function proposalDeadline(input: unknown): string {
   if (input === undefined || input === null) return new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
@@ -243,7 +272,7 @@ export async function vehicleRoute(request: Request, path: string[], deps: Depen
     }
     await client.query('COMMIT');
     return result;
-  } catch (error) { await client.query('ROLLBACK'); throw error; }
+  } catch (error) { await client.query('ROLLBACK'); if(error instanceof PriceOrderError)throw new VehicleError(error.code,error.status);throw error; }
   finally { client.release(); }
 }
 async function dispatch(client: PoolClient, method: string, path: string[], input: Record<string, unknown>, user: DemoUser, params: URLSearchParams): Promise<unknown> {

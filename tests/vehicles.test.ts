@@ -214,7 +214,7 @@ test('public general search works without a garage, city or available VIN provid
   const general = await call('POST','fitment/search',{query:'04152'},'');
   assert.equal(general.status,200); assert.equal(general.data.status,'general');
   assert.equal(general.data.vehicleId,null); assert.equal(general.data.vehicleVersion,null); assert.equal(general.data.city,null); assert.equal(general.data.resolution,null);
-  assert.deepEqual(general.data.offers.map((o:{id:string})=>o.id),['fixture-1','fixture-2','fixture-3']);
+  assert.deepEqual(general.data.offers.map((o:{id:string})=>o.id),['fixture-2','fixture-1','fixture-3']);
   for(const offer of general.data.offers){ assert.equal(offer.fitment.status,'not_checked'); assert.deepEqual(offer.fitment.evidence,[]); }
   const byCity = await call('POST','fitment/search',{query:'04152',city:'Jeddah'},'');
   assert.deepEqual(byCity.data.offers.map((o:{id:string})=>o.id),['fixture-2']);

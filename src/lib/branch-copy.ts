@@ -42,7 +42,8 @@ const copy = {
   refresh: ['تحديث البيانات', 'Refresh details', 'Обновить сведения'],
   emptyBranches: ['لا توجد فروع بعد. أنشئ أول نقطة عمل للمنشأة.', 'No branches yet. Create the first location for this organization.', 'Филиалов пока нет. Создайте первую точку организации.'],
   readOnly: ['يمكنك عرض البيانات. يلزم تصريح إدارتها لإجراء التعديلات.', 'You can view these details. Management permission is required to change them.', 'Сведения доступны для просмотра. Для изменения нужно право управления.'],
-  private: ['يظهر الفرع للمشترين مع عرض منشور فقط. تحتفظ الطلبات السابقة ببياناتها الأصلية.', 'A branch is visible to buyers only with a published offer. Previous orders retain their original details.', 'Филиал виден покупателям только вместе с опубликованным предложением. В старых заказах сохраняются прежние сведения.'],
+  private: ['يتطلب نشر موقع الاستلام عنواناً وعلامة مؤكدة. تحتفظ الطلبات السابقة بعنوانها الأصلي.', 'A public pickup location needs an address and a confirmed marker. Previous orders keep their original address.', 'Для публичной точки самовывоза нужны адрес и подтверждённый маркер. В старых заказах сохраняется прежний адрес.'],
+  locationRequired: ['أدخل عنوان الفرع وحدّد علامة الموقع ثم أكّد تطابقهما.', 'Enter the branch address, place the marker and confirm they match.', 'Укажите адрес филиала, поставьте маркер и подтвердите их соответствие.'],
   closingInstead: ['أُوقفت العمليات الجديدة. يمكن أرشفة الفرع بعد إتمام المستندات المفتوحة.', 'New operations stopped. Archive this branch after its open work is complete.', 'Новые операции закрыты. Филиал можно архивировать после завершения открытых документов.'],
   editWarehouse: ['تعديل المخزن', 'Edit warehouse', 'Изменить склад'],
   addLocation: ['إضافة مكان تخزين', 'Add storage location', 'Добавить место хранения'],
@@ -136,7 +137,7 @@ const permissions: Record<string, readonly [string,string,string]> = {
 };
 export function branchPermissionLabel(locale: Locale, permission: string): string { return permissions[permission]?.[locale === 'ar' ? 0 : locale === 'en' ? 1 : 2] ?? branchCopy(locale,'permissionTitle'); }
 export function branchError(locale: Locale, code: string): string {
-  const key: BranchCopyKey = code === 'IDEMPOTENCY_CONFLICT' ? 'duplicate' : /CONFLICT|STALE/.test(code) ? 'conflict'
+  const key: BranchCopyKey = /LOCATION_CONFIRMATION/.test(code) ? 'locationRequired' : code === 'IDEMPOTENCY_CONFLICT' ? 'duplicate' : /CONFLICT|STALE/.test(code) ? 'conflict'
     : /WORKSPACE_CHANGED|BRANCH_CHANGED|ACCOUNT_CHANGED/.test(code) ? 'changedContext'
     : /RECIPIENT.*NOT_FOUND|RECIPIENT.*MISSING|ACCOUNT_NOT_FOUND|INVITATION_RECIPIENT_UNAVAILABLE/.test(code) ? 'recipientMissing'
     : /INVITATION/.test(code) ? 'invitationInvalid'

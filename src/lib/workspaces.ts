@@ -20,7 +20,7 @@ type Queryable=Pick<PoolClient,'query'>;
 type Identity={user:DemoUser;account:AccountProfile;raw:Record<string,any>};
 function validMember(row:Record<string,any>,actor:Record<string,any>){return row.enabled&&row.activities.includes(row.activity)&&(!row.legacy_bound||(actor.organization_id===row.organization_id&&['owner','staff'].includes(actor.role)));}
 async function memberWorkspace(row:Record<string,any>,actor:Record<string,any>,db:Queryable,hash:string|null):Promise<Workspace>{
- const permissions=row.legacy_bound&&actor.role==='staff'?row.permissions.filter((p:string)=>storeStaffPermissions.includes(p)):row.permissions;
+ const permissions=row.legacy_bound&&row.role==='owner'&&actor.role==='staff'?row.permissions.filter((p:string)=>storeStaffPermissions.includes(p)):row.permissions;
  const branchState=await readBranchState(db,{...row,role:row.legacy_bound?actor.role:row.role,permissions},hash);
  return {key:row.id,kind:row.activity,organizationId:row.organization_id,membershipId:row.id,name:row.name.en??row.name.ar??row.name.ru,status:row.review_status,permissions:row.role==='owner'?permissions:permissions.filter((p:string)=>branchState.branchPermissions.includes(p)||['organization.manage','team.manage'].includes(p)),...branchState};
 }

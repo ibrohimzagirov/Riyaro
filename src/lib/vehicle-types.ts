@@ -19,7 +19,7 @@ export type Vehicle = VehicleSnapshot & { vinOriginal: string; createdAt: string
 export type VehicleLabel = Pick<VehicleSnapshot, 'id' | 'version' | 'nickname' | 'vinLast4' | 'details'>;
 export type OfferBinding = {
   branchId?:string;branch?:PublicBranch|null;offerId: string; organizationId: string; partNumber: string; brand: string; category: string;
-  comparisonIdentity: ComparisonIdentity | null; price: string; currency: string; vatIncluded: boolean;
+  comparisonIdentity: ComparisonIdentity | null; price: string|null; salePackQuantity?:number;minimumSalePacks?:number;partKind?:'original'|'analog'|'unspecified';currency: string; vatIncluded: boolean;
   sourceRevision: number; sourceUpdatedAt: string; stockStatus?: string; availableQuantity?: number | null; checkedAt?: string;
 };
 export type FitmentEvidence = {

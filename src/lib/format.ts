@@ -14,8 +14,8 @@ export function formatNumber(value: number, locale: Locale): string {
     : '—';
 }
 
-export function formatMoney(value: string, locale: Locale): string {
-  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(value);
+export function formatMoney(value: string | null | undefined, locale: Locale): string {
+  const match = typeof value==='string'?/^(\d+)(?:\.(\d{1,2}))?$/.exec(value):null;
   if (!match) return '—';
   // Format the whole amount as BigInt so display does not lose decimal precision.
   return new Intl.NumberFormat(locales[locale], {

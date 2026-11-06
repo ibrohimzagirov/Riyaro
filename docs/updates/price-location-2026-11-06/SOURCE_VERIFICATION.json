@@ -1,0 +1,28 @@
+{
+  "checked_on": "2026-11-06",
+  "archive": {
+    "path": "source/5.zip",
+    "bytes": 52420,
+    "sha256": "3e1f0181d34ff326c241df205ec90e519cc92d2b094b8b9d8c5da2f3e7aecada"
+  },
+  "manifest_files": [
+    {
+      "path": "01_ADDENDUM.md",
+      "bytes": 27011,
+      "sha256": "b60561e6fcdb8e51e3d58491451d26d8c4f1aa1af83a8b4ea3162cae70328a40",
+      "verified": true
+    },
+    {
+      "path": "NurTech_Price_Location_Addendum.docx",
+      "bytes": 45454,
+      "sha256": "0f86bab856279a043b39d355730e7213ab9eedd2ac5cd8a6c112d81da5a1ef88",
+      "verified": true
+    },
+    {
+      "path": "START_HERE.md",
+      "bytes": 2082,
+      "sha256": "64484de656695d0080fd813d74a7789deec7534a2a72f0d6ed85872812589d32",
+      "verified": true
+    }
+  ]
+}

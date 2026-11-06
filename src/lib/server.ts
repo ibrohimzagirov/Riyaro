@@ -5,7 +5,9 @@ import {WorkspaceError,workspaceIdentity,readWorkspaceState,workspaceRoute,regis
 import type {Workspace} from './workspace-types';
 import {sellerRoute,SellerError} from './seller';
 import { vehicleRoute, VehicleError } from './vehicles';
-import { fixtureComparison } from './catalog-comparison';
+import {offerComparison,priceColumnsSql} from './offer-purchase';
+import {getPublicStoreBranch,PublicStoreError} from './public-store';
+import {searchMapAddresses,GeocodingError} from './geocoding';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import type { PoolClient } from 'pg';
@@ -145,7 +147,7 @@ async function requireOwner(request: Request, client?: PoolClient, lock = false)
   if (user.role !== 'owner' || !user.organizationId) throw new ApiError('FORBIDDEN', 403);
   return user as DemoUser & { organizationId: string };
 }
-const offerSelect = `SELECT f.id, f.part_number AS "partNumber", f.brand, f.name, f.category, f.price::text, f.currency, f.quantity,
+const offerSelect = `SELECT f.id, f.part_number AS "partNumber", f.brand, f.name, f.category, ${priceColumnsSql}, f.price::text, f.currency, f.quantity,
   f.stock_status AS "stockStatus", b.city, f.branch_id AS "branchId", ${publicBranchSql} AS branch, o.name AS "storeName", f.organization_id AS "organizationId", f.checked_at AS "checkedAt", f.vat_included AS "vatIncluded"
   FROM offers f JOIN organizations o ON o.id=f.organization_id JOIN organization_branches b ON b.id=f.branch_id AND b.organization_id=f.organization_id`;
 
@@ -243,6 +245,8 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
   try {
     requireLocalDemo(request);
     const route = path.join('/');
+    if(request.method==='GET'&&path.length===3&&path[0]==='public'&&path[1]==='branches')return json(await getPublicStoreBranch(path[2],new URL(request.url).searchParams.get('offerId'),new URL(request.url).searchParams.get('quantity')??undefined));
+    if(request.method==='POST'&&route==='maps/search')return json(await searchMapAddresses((await body(request)).query));
     if(path[0]==='workspaces')return json(await workspaceRoute(request,path,request.method==='GET'?{}:await body(request),tokenHash(request)));
     if(route==='auth/login'&&request.method==='POST'){const result=await authenticateLocalAccount(await body(request));return await establishSession(request,result.userId,result.workspaceKey);}
     if(route==='registration'&&request.method==='POST'){
@@ -259,7 +263,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
       const workspaceState=user?await readWorkspaceState(tokenHash(request)):null;
       const offers = (await pool.query(offerSelect + ' WHERE f.is_fixture=true AND f.published=true AND o.restricted=false AND o.public_listing=true AND b.status=\'active\' ORDER BY f.id')).rows;
       const organizations = (await pool.query('SELECT id,name,city,true AS demo FROM organizations WHERE restricted=false AND public_listing=true ORDER BY id')).rows;
-      return json({ user, workspaceState, demo: true, offers: offers.map(offer => ({...offer, comparisonIdentity: fixtureComparison(offer)})), organizations, connector: user?.role === 'owner' && !user.workspace.accessLost && !user.workspace.branchAccessLost && user.workspace.permissions.includes('seller.connector') && user.organizationId ? await connectorSummary(user) : null });
+      return json({ user, workspaceState, demo: true, offers: offers.map(offer => ({...offer, comparisonIdentity: offerComparison(offer)})), organizations, connector: user?.role === 'owner' && !user.workspace.accessLost && !user.workspace.branchAccessLost && user.workspace.permissions.includes('seller.connector') && user.organizationId ? await connectorSummary(user) : null });
     }
     if (route === 'session' && request.method === 'POST') {
       const input = await body(request);
@@ -331,6 +335,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
     }
     throw new ApiError('NOT_FOUND', 404);
   } catch (error) {
+    if(error instanceof PublicStoreError||error instanceof GeocodingError)return json({error:{code:error.code}},error.status);
     if(error instanceof LocalAuthError)return json({error:{code:error.code,...(error.fields?{fields:error.fields}:{})}},error.status);
     if(error instanceof WorkspaceError)return json({error:{code:error.code,...(error.fields?{fields:error.fields}:{}),...(error.details?{details:error.details}:{})}},error.status);
     if(error instanceof SellerError)return json({error:{code:error.code}},error.status);

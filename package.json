@@ -11,6 +11,7 @@
     "db:setup": "tsx scripts/db-setup.ts"
   },
   "dependencies": {
+    "leaflet": "^1.9.4",
     "libphonenumber-js": "^1.13.15",
     "lucide-react": "^1.69.0",
     "next": "^16.4.5",
@@ -20,6 +21,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/leaflet": "1.9",
     "@types/node": "^26.6.6",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",

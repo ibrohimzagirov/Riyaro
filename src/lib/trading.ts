@@ -6,11 +6,12 @@ import { pool } from './db';
 import {getVehicleSnapshot,getFitmentEvidence} from './vehicles';
 import type {VehicleSnapshot,FitmentResult} from './vehicle-types';
 import type { DemoUser } from './server';
-import { fixtureComparison, type ComparisonIdentity } from './catalog-comparison';
+import type {ComparisonIdentity} from './catalog-comparison';
+import {offerComparison,priceColumnsSql,type OfferPurchaseMetadata} from './offer-purchase';
 import { historyPage, historyTimestamp } from './history-pagination';
 
 type Texts = { ar: string; en: string; ru: string };
-export type CartItem = {
+export type CartItem = Partial<OfferPurchaseMetadata> & {
   lineId: string; vehicle?: VehicleSnapshot; fitment?: FitmentResult; contextMode?: 'general' | 'vehicle'; comparisonIdentity?: ComparisonIdentity | null;
   quoteFitmentConfirmation?: {quoteVersion:number;authorId:string;authorName:string;checkedAt:string;price:string;vehicleId:string;vehicleVersion:number};
   branchId?:string;branch?:PublicBranch|null; offerId: string; organizationId: string; storeName: Texts; city: string;
@@ -61,18 +62,20 @@ async function bumpCart(client: PoolClient, userId: string) {
 async function offer(client: PoolClient, id: string,allowClosing=false): Promise<Omit<CartItem, 'lineId' | 'vehicle' | 'fitment' | 'quoteFitmentConfirmation' | 'quantity' | 'availabilityAcknowledged'>> {
   const row = (await client.query(`SELECT f.id AS "offerId",f.organization_id AS "organizationId",o.name AS "storeName",b.city,f.branch_id AS "branchId",${publicBranchSql} AS branch,
     f.part_number AS "partNumber",f.brand,f.name,f.category,f.price::text,f.quantity AS "availableQuantity",f.stock_status AS "stockStatus",
-    f.checked_at AS "checkedAt",f.vat_included AS "vatIncluded",f.currency
+    f.checked_at AS "checkedAt",f.vat_included AS "vatIncluded",f.currency,${priceColumnsSql}
     FROM offers f JOIN organizations o ON o.id=f.organization_id JOIN organization_branches b ON b.id=f.branch_id AND b.organization_id=f.organization_id
     WHERE f.id=$1 AND f.is_fixture=true AND f.published=true AND o.restricted=false AND o.public_listing=true AND (b.status='active' OR ($2::boolean AND b.status='closing')) FOR SHARE OF f,o,b`, [id,allowClosing])).rows[0];
   if (!row) throw new TradingError('OFFER_UNAVAILABLE', 409, { offerId: id });
+  if(row.price===null)throw new TradingError('PRICE_ON_REQUEST',409,{offerId:id});
   if (row.currency !== 'SAR' || row.vatIncluded !== true) throw new TradingError('OFFER_UNAVAILABLE', 409, { offerId: id });
-  row.comparisonIdentity = fixtureComparison({ id: row.offerId, brand: row.brand, partNumber: row.partNumber, category: row.category });
+  row.comparisonIdentity = offerComparison({...row,id:row.offerId});
   delete row.category;
   delete row.currency;
   row.checkedAt = new Date(row.checkedAt).toISOString();
-  moneyToHalalas(row.price);
+  if(moneyToHalalas(row.price)<=0n)throw new TradingError('INVALID_PRICE',422);
   return row;
 }
+function minimumPurchase(item:Pick<CartItem,'offerId'|'minimumSalePacks'>,amount:number){if(amount<(item.minimumSalePacks??1))throw new TradingError('MINIMUM_PURCHASE_REQUIRED',422,{offerId:item.offerId,minimumSalePacks:item.minimumSalePacks??1});}
 function available(item: Pick<CartItem, 'offerId' | 'stockStatus' | 'availableQuantity'>, amount: number, acknowledged: boolean) {
   if (item.stockStatus === 'out_of_stock') throw new TradingError('OUT_OF_STOCK', 409, { offerId: item.offerId });
   if (item.stockStatus === 'in_stock' && (item.availableQuantity === null || amount > item.availableQuantity)) throw new TradingError('INSUFFICIENT_STOCK', 409, { offerId: item.offerId, availableQuantity: item.availableQuantity });
@@ -86,15 +89,19 @@ function sameOffer(a: CartItem, b: Omit<CartItem, 'lineId' | 'vehicle' | 'fitmen
   return a.price === b.price && a.availableQuantity === b.availableQuantity && a.stockStatus === b.stockStatus && a.organizationId === b.organizationId
     && a.partNumber === b.partNumber && a.brand === b.brand && a.vatIncluded === b.vatIncluded && JSON.stringify(a.name) === JSON.stringify(b.name)
     && a.city === b.city && JSON.stringify(a.storeName) === JSON.stringify(b.storeName)
+    && (a.salePackQuantity??1)===(b.salePackQuantity??1) && (a.minimumSalePacks??1)===(b.minimumSalePacks??1) && (a.partKind??'unspecified')===(b.partKind??'unspecified')
+    && (a.itemCondition??null)===(b.itemCondition??null) && (a.saleUnit??null)===(b.saleUnit??null) && (a.offerVariant??null)===(b.offerVariant??null)
     && sameComparison(a.comparisonIdentity,b.comparisonIdentity) && samePublicBranch(a.branch,b.branch);
 }
 function publicOfferReview(input: unknown) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TradingError('INVALID_INPUT',422);
   const value = input as Record<string,unknown>;
   if (['id','partNumber','brand','category','price','currency','stockStatus'].some(key => typeof value[key] !== 'string') || typeof value.vatIncluded !== 'boolean' || !(value.quantity === null || Number.isInteger(value.quantity))) throw new TradingError('INVALID_INPUT',422);
+  const salePackQuantity=value.salePackQuantity??1,minimumSalePacks=value.minimumSalePacks??1,partKind=value.partKind??'unspecified';
+  if(!Number.isSafeInteger(salePackQuantity)||Number(salePackQuantity)<1||Number(salePackQuantity)>999||!Number.isSafeInteger(minimumSalePacks)||Number(minimumSalePacks)<1||Number(minimumSalePacks)>999||!['original','analog','unspecified'].includes(String(partKind)))throw new TradingError('INVALID_INPUT',422);
   const identity = value.comparisonIdentity as ComparisonIdentity | null;
   if (identity !== null && (!identity || typeof identity !== 'object')) throw new TradingError('INVALID_INPUT',422);
-  return {branch:value.branch??null,id:value.id,partNumber:value.partNumber,brand:value.brand,category:value.category,price:value.price,currency:value.currency,vatIncluded:value.vatIncluded,stockStatus:value.stockStatus,quantity:value.quantity,
+  return {salePackQuantity,minimumSalePacks,partKind,branch:value.branch??null,id:value.id,partNumber:value.partNumber,brand:value.brand,category:value.category,price:value.price,currency:value.currency,vatIncluded:value.vatIncluded,stockStatus:value.stockStatus,quantity:value.quantity,
     comparisonIdentity:identity ? {condition:identity.condition,saleUnit:identity.saleUnit,packQuantity:identity.packQuantity,variant:identity.variant} : null};
 }
 function changedOfferSnapshot(previous: CartItem, fresh: Awaited<ReturnType<typeof offer>>): CartItem {
@@ -149,6 +156,7 @@ export async function createSelectionOrder(client:PoolClient,user:DemoUser,reque
   buyer(user);
   const count = quantity(amount);
   const fresh = await offer(client,offerId,true);
+  minimumPurchase(fresh,count);
   available(fresh,count,acknowledged);
   const context = vehicle ? await checkedVehicleFitment(client,user,vehicle.id,vehicle.version,offerId,true) : generalContext();
   const item:CartItem = {...fresh,...context,lineId:randomUUID(),quantity:count,availabilityAcknowledged:acknowledged};
@@ -212,6 +220,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
       if (changes.length) throw new TradingError('CART_OFFERS_CHANGED', 409, { changes });
       for (const {item,fresh} of prepared) {
         const acknowledged = input.availabilityAcknowledged === true || (item.availabilityAcknowledged && fresh.stockStatus === item.stockStatus);
+        minimumPurchase(fresh,item.quantity);
         available(fresh, combinedQuantity(items,item.offerId), acknowledged);
         const context = await checkedItemContext(client, user, item);
         await client.query('UPDATE cart_items SET snapshot=$1 WHERE buyer_id=$2 AND line_id=$3', [{ ...fresh, ...context, lineId:item.lineId, quantity: item.quantity, availabilityAcknowledged: acknowledged }, user.id, item.lineId]);
@@ -242,6 +251,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
           if (JSON.stringify(reviewed) !== JSON.stringify(current)) throw new TradingError('OFFER_CHANGED',409,{offerId,current});
         }
         const acknowledged=input.availabilityAcknowledged===true||(prior?.availabilityAcknowledged===true&&prior.stockStatus===fresh.stockStatus);
+        minimumPurchase(fresh,amount);
         const siblings=await cartItems(client,user.id);
         available(fresh,amount+combinedQuantity(siblings.filter(item=>item.lineId!==prior?.lineId),offerId),acknowledged);
         const hasVehicle = input.vehicleId !== null && input.vehicleId !== undefined && input.vehicleId !== '';
@@ -289,7 +299,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     const checkedItems:CartItem[]=[];
     for (const item of items) {
       const fresh=await offer(client,item.offerId);
-      if(sameOffer(item,fresh)) available(fresh,combinedQuantity(items,item.offerId),item.availabilityAcknowledged);
+      if(sameOffer(item,fresh)){minimumPurchase(fresh,item.quantity);available(fresh,combinedQuantity(items,item.offerId),item.availabilityAcknowledged);}
       const context=await checkedItemContext(client,user,item);
       if(!sameOffer(item,fresh)) changes.push({lineId:item.lineId,offerId:item.offerId,previous:item,current:{...fresh,...context,lineId:item.lineId,quantity:item.quantity,availabilityAcknowledged:item.availabilityAcknowledged}});
       checkedItems.push({...item,...context});
@@ -346,6 +356,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
         moneyToHalalas(item.price);
         if (typeof item.quantity !== 'number' || !Number.isInteger(item.quantity) || item.quantity < 0 || item.quantity > 999) throw new TradingError('INVALID_QUANTITY', 422);
         const oldLine = previous.find(p => p.offerId === item.offerId)!;
+        if(item.quantity>0)minimumPurchase(oldLine,item.quantity);
         // A zero line remains visible as unavailable, retaining its quoted identity and price.
         if (item.quantity === 0 && item.price !== oldLine.price) throw new TradingError('INVALID_QUOTE', 422);
         supplied.set(item.offerId, { quantity: item.quantity, price: item.price as string });

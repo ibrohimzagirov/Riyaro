@@ -9,6 +9,9 @@ import { api, ApiError, type FieldError } from './client-api';
 import './Workspaces.css';
 import {loginCopy} from '@/lib/login-copy';
 import {firstBranchText} from './BranchLabel';
+import LocationEditor, { emptyLocationDraft } from './LocationEditor';
+import { parseMapPoint, normalizeLocationDigits } from '@/lib/navigation-links';
+import { locationCopy } from '@/lib/location-copy';
 
 export function workspaceLabel(locale:Locale, workspace:Workspace):string {
   return workspace.kind==='personal'||workspace.kind==='operator'
@@ -45,9 +48,11 @@ export default function RegistrationWorkspace({locale,user,initialKind,onComplet
   const [organizationName,setOrganizationName]=useState('');
   const [city,setCity]=useState('');
   const [workPhone,setWorkPhone]=useState('');
-  const [branchName,setBranchName]=useState(''),[branchAddress,setBranchAddress]=useState(''),[pickupAvailable,setPickupAvailable]=useState(false);
+  const [branchName,setBranchName]=useState(''),[pickupAvailable,setPickupAvailable]=useState(false);
   const [password,setPassword]=useState(''),[confirmation,setConfirmation]=useState('');
-  const bc=firstBranchText[locale];
+  const bc=firstBranchText[locale],lc=locationCopy(locale);
+  const [location,setLocation]=useState({...emptyLocationDraft}),[branchHours,setBranchHours]=useState('');
+  const branchAddress=location.address??'';
   const [fields,setFields]=useState<FieldError[]>([]);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -75,7 +80,9 @@ export default function RegistrationWorkspace({locale,user,initialKind,onComplet
     if(!user&&(password.length<10||password.length>128)){setError('INVALID_PASSWORD');setFields([{field:'password',code:'INVALID_PASSWORD'}]);return;}
     if(!user&&password!==confirmation){setError('PASSWORD_MISMATCH');setFields([{field:'confirmation',code:'PASSWORD_MISMATCH'}]);requestAnimationFrame(()=>formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());return;}
     if(orgRequired&&!branchName.trim()){setError('FIRST_BRANCH_REQUIRED');setFields([{field:'branchName',code:'FIRST_BRANCH_REQUIRED'}]);requestAnimationFrame(()=>formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());return;}
-    const branch={name:branchName.trim(),address:branchAddress.trim(),pickupAvailable};
+    const point=parseMapPoint(location.latitude,location.longitude);
+    if(orgRequired&&(location.latitude.trim()||location.longitude.trim())&&!point){setError('INVALID_COORDINATES');setFields([{field:'latitude',code:'INVALID_COORDINATES'}]);requestAnimationFrame(()=>formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());return;}
+    const branch={name:branchName.trim(),pickupAvailable,...location,address:branchAddress.trim(),latitude:point?.latitude??null,longitude:point?.longitude??null,workPhone:normalizeLocationDigits(workPhone.trim()),hours:branchHours.trim()};
     submitting.current=true;setBusy(true);setError('');setFields([]);
     const payload=user?{activity:participant,name:organizationName.trim(),city:city.trim(),workPhone:workPhone.trim(),branch}
       :{participant,name:name.trim(),loginContact:loginContact.trim(),password,...(orgRequired?{organization:{name:organizationName.trim(),city:city.trim(),workPhone:workPhone.trim(),branch}}:{})};
@@ -106,10 +113,10 @@ export default function RegistrationWorkspace({locale,user,initialKind,onComplet
       </div></>}
       {orgRequired&&<><h2 className={user?'':'workspace-org-subheading'}>{c('organizationDetails')}</h2><div className="workspace-form-grid">
         <label className="workspace-field wide" htmlFor={`${prefix}-${orgKey('name')}`}>{c('organizationName')}<input {...inputProps(orgKey('name'))} autoComplete="organization" maxLength={120} value={organizationName} required disabled={busy} dir="auto" onChange={event=>{setOrganizationName(event.target.value);clearField(orgKey('name'));}}/>{fieldError(orgKey('name'))}</label>
-        <label className="workspace-field" htmlFor={`${prefix}-${orgKey('city')}`}>{c('city')}<select {...inputProps(orgKey('city'))} value={city} required disabled={busy} onChange={event=>{setCity(event.target.value);clearField(orgKey('city'));}}><option value="">{c('chooseCity')}</option>{(['Riyadh','Jeddah','Dammam'] as const).map(value=><option key={value} value={value}>{c(value)}</option>)}</select>{fieldError(orgKey('city'))}</label>
-        <label className="workspace-field" htmlFor={`${prefix}-${orgKey('workPhone')}`}>{c('workPhone')}<input {...inputProps(orgKey('workPhone'),'phone-hint')} type="tel" maxLength={30} value={workPhone} required disabled={busy} dir="ltr" onChange={event=>{setWorkPhone(event.target.value);clearField(orgKey('workPhone'));}}/><small id={`${prefix}-phone-hint`}>{c('phoneHint')}</small>{fieldError(orgKey('workPhone'))}</label>
-      </div><h2 className="workspace-org-subheading">{bc.title}</h2><div className="workspace-form-grid"><label className="workspace-field">{bc.name}<input {...inputProps('branchName')} value={branchName} required maxLength={120} disabled={busy} dir="auto" onChange={e=>{setBranchName(e.target.value);clearField('branchName');}}/>{fieldError('branchName')}</label><label className="workspace-field">{bc.address}<input value={branchAddress} maxLength={400} disabled={busy} dir="auto" onChange={e=>setBranchAddress(e.target.value)}/></label><label className="checkbox-label wide"><input type="checkbox" checked={pickupAvailable} disabled={busy} onChange={e=>setPickupAvailable(e.target.checked)}/>{bc.pickup}</label></div><p className="workspace-inline-hint">{c('ownerHint')}{user&&<> <strong>{user.name}</strong></>}</p><div className="workspace-private-note"><LockKeyhole size={18}/><p>{c('privateHint')}</p></div></>}
-      {error&&<div className="error-box workspace-error" role="alert">{error==='INVALID_PASSWORD'?loginCopy(locale,'passwordHint'):error==='PASSWORD_MISMATCH'?bc.mismatch:error==='FIRST_BRANCH_REQUIRED'?bc.required:workspaceError(locale,error)}</div>}
+        <label className="workspace-field" htmlFor={`${prefix}-${orgKey('city')}`}>{c('city')}<select {...inputProps(orgKey('city'))} value={city} required disabled={busy} onChange={event=>{setCity(event.target.value);setLocation(current=>({...current,locationConfirmed:false}));clearField(orgKey('city'));}}><option value="">{c('chooseCity')}</option>{(['Riyadh','Jeddah','Dammam'] as const).map(value=><option key={value} value={value}>{c(value)}</option>)}</select>{fieldError(orgKey('city'))}</label>
+        <label className="workspace-field" htmlFor={`${prefix}-${orgKey('workPhone')}`}>{c('workPhone')}<input {...inputProps(orgKey('workPhone'),'phone-hint')} type="tel" maxLength={30} value={workPhone} required disabled={busy} dir="ltr" onChange={event=>{setWorkPhone(event.target.value);clearField(orgKey('workPhone'));}}/><small id={`${prefix}-phone-hint`}>{c('phoneHint')} {lc.publicPhoneHint}</small>{fieldError(orgKey('workPhone'))}</label>
+      </div><h2 className="workspace-org-subheading">{bc.title}</h2><div className="workspace-form-grid"><label className="workspace-field">{bc.name}<input {...inputProps('branchName')} value={branchName} required maxLength={120} disabled={busy} dir="auto" onChange={e=>{setBranchName(e.target.value);clearField('branchName');}}/>{fieldError('branchName')}</label><label className="workspace-field">{bc.address}<input value={branchAddress} maxLength={400} disabled={busy} dir="auto" onChange={e=>{setLocation(current=>({...current,address:e.target.value,locationConfirmed:false}));}}/></label><label className="workspace-field">{lc.hours}<input value={branchHours} maxLength={250} disabled={busy} dir="auto" onChange={e=>setBranchHours(e.target.value)}/></label><label className="checkbox-label wide"><input type="checkbox" checked={pickupAvailable} disabled={busy} onChange={e=>setPickupAvailable(e.target.checked)}/>{bc.pickup}</label></div><LocationEditor locale={locale} value={location} city={city} disabled={busy} invalid={error==='INVALID_COORDINATES'} onChange={next=>{setLocation(next);if(error==='INVALID_COORDINATES')setError('');clearField('latitude');}}/><p className="workspace-inline-hint">{c('ownerHint')}{user&&<> <strong>{user.name}</strong></>}</p><div className="workspace-private-note"><LockKeyhole size={18}/><p>{c('privateHint')}</p></div></>}
+      {error&&<div className="error-box workspace-error" role="alert">{error==='INVALID_COORDINATES'?lc.invalidCoordinates:error==='INVALID_PASSWORD'?loginCopy(locale,'passwordHint'):error==='PASSWORD_MISMATCH'?bc.mismatch:error==='FIRST_BRANCH_REQUIRED'?bc.required:workspaceError(locale,error)}</div>}
       <div className="workspace-actions"><button className="primary-button" type="submit" disabled={busy}>{busy?<span className="spinner small"/>:<Direction size={18}/>} {c(busy?'creating':participant==='vehicle_owner'?'createPersonal':participant==='store'?'createStore':'createWorkshop')}</button></div>
     </form>}
   </section>;
