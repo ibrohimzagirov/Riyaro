@@ -37,6 +37,7 @@ services:
     container_name: autoparts-app
     environment:
       PORT: 3000
+      CRM_LINK_TOKEN: ${CRM_LINK_TOKEN:-}
       DATABASE_URL: postgres://app:${DB_PASSWORD}@db:5432/app
       NURTECH_PREVIEW_MODE: closed-demo
       NURTECH_DEMO_DATASET: marketplace-v1
