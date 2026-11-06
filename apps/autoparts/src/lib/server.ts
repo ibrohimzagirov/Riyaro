@@ -1,3 +1,4 @@
+import { previewAccess } from './preview-access';
 import {authenticateLocalAccount,LocalAuthError} from './local-auth';
 import {branchAccess} from './branches';
 import {publicBranchSql} from './public-branch';
@@ -162,7 +163,7 @@ async function connectorSummary(user:DemoUser) {
     lastImportAt: recentRuns[0]?.completedAt??null, privateOfferCount: count, privateOffers, recentRuns, sampleRecords: sampleRecords() };
 }
 function cookie(value: string, request: Request, clear = false) {
-  return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${clear ? 0 : SESSION_SECONDS}${new URL(request.url).protocol === 'https:' ? '; Secure' : ''}`;
+  return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${clear ? 0 : SESSION_SECONDS}${(process.env.NURTECH_PREVIEW_MODE === 'closed-demo' || new URL(request.url).protocol === 'https:') ? '; Secure' : ''}`;
 }
 async function getStore(request: Request) {
   const user = await currentUser(request);
@@ -243,8 +244,16 @@ async function establishSession(request:Request,userId:string,workspaceKey:strin
 export async function handleRequest(request: Request, path: string[]): Promise<Response> {
   canonicalPaths.set(request,[...path]);
   try {
-    requireLocalDemo(request);
+    if (process.env.NURTECH_PREVIEW_MODE || process.env.NODE_ENV === 'production') {
+      if (!process.env.NURTECH_PREVIEW_MODE) throw new ApiError('DEMO_DISABLED', 403);
+      const denied = previewAccess(request);
+      if (denied) return denied;
+    } else requireLocalDemo(request);
     const route = path.join('/');
+    if (route === 'health/deep' && request.method === 'GET') {
+      await pool.query('SELECT 1');
+      return json({ db: true, mode: 'closed-demo', revision: process.env.REVISION ?? 'local' });
+    }
     if(request.method==='GET'&&path.length===3&&path[0]==='public'&&path[1]==='branches')return json(await getPublicStoreBranch(path[2],new URL(request.url).searchParams.get('offerId'),new URL(request.url).searchParams.get('quantity')??undefined));
     if(request.method==='POST'&&route==='maps/search')return json(await searchMapAddresses((await body(request)).query));
     if(path[0]==='workspaces')return json(await workspaceRoute(request,path,request.method==='GET'?{}:await body(request),tokenHash(request)));

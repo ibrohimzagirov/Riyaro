@@ -11,5 +11,7 @@ server/public
 .updatedesk
 backups
 
-# The separately reviewed local app is not part of the starter deployment.
-apps/autoparts/
+**/.next
+**/*.tsbuildinfo
+apps/autoparts/docs
+apps/autoparts/tests
