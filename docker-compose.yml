@@ -58,5 +58,8 @@ volumes:
 
 networks:
   internal:
+    ipam:
+      config:
+        - subnet: 10.251.47.0/24
   webproxy:
     external: true

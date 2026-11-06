@@ -19,3 +19,5 @@ Health внутри контейнера: docker exec autoparts-app node preview
 Снаружи / и /api/health/deep без пароля должны отвечать 401, с паролем — 200.
 Пуш проверенного main через project-policy.mjs; выкладка только общим folder-app.sh.
 CRM link шаблона не подключать: в этой версии Next-приложения адаптер CRM ещё не интегрирован.
+
+Сеть autoparts_internal: 10.251.47.0/24; диапазон проверен по Docker IPAM и маршрутам сервера 06.11.2026. Общие address pools исчерпаны, daemon и чужие сети не меняются.
