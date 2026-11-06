@@ -10,3 +10,6 @@ server/public
 .DS_Store
 .updatedesk
 backups
+
+# The separately reviewed local app is not part of the starter deployment.
+apps/autoparts/

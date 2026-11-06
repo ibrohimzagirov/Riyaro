@@ -1,0 +1,74 @@
+
+ RUN  v5.0.5 /Users/ibrohimzagirov/NurTech/autoparts/.review/task-autoparts-import/server
+
+[Nest] 3748  - 11/06/2026, 5:27:46 PM    WARN [Telegram] Нет BOT_TOKEN — сообщения в Telegram не отправляются
+[Nest] 3748  - 11/06/2026, 5:27:46 PM    WARN [Telegram] send 1: Telegram 403: bot was blocked by the user
+[Nest] 3750  - 11/06/2026, 5:27:46 PM     LOG [Jobs] digest: выполняется в другой копии, пропускаю
+[Nest] 3750  - 11/06/2026, 5:27:46 PM   ERROR [Jobs] sync: API лёг
+Error: API лёг
+    at fn (/Users/ibrohimzagirov/NurTech/autoparts/.review/task-autoparts-import/server/src/jobs/jobs.service.spec.ts:37:55)
+    at JobsService.run (/Users/ibrohimzagirov/NurTech/autoparts/.review/task-autoparts-import/server/src/jobs/jobs.service.ts:30:15)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at /Users/ibrohimzagirov/NurTech/autoparts/.review/task-autoparts-import/server/src/jobs/jobs.service.spec.ts:37:12
+    at async file:///Users/ibrohimzagirov/NurTech/autoparts/.review/task-autoparts-import/server/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:2801:20
+[Nest] 3746  - 11/06/2026, 5:27:46 PM    WARN [Http] GET /api/x → 404: "нет"
+[Nest] 3746  - 11/06/2026, 5:27:46 PM   ERROR [Http] POST /api/y → 500
+Error: сломалось
+    at /Users/ibrohimzagirov/NurTech/autoparts/.review/task-autoparts-import/server/src/common/alerts.service.spec.ts:57:18
+    at file:///Users/ibrohimzagirov/NurTech/autoparts/.review/task-autoparts-import/server/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:1632:35
+    at file:///Users/ibrohimzagirov/NurTech/autoparts/.review/task-autoparts-import/server/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:2801:26
+    at file:///Users/ibrohimzagirov/NurTech/autoparts/.review/task-autoparts-import/server/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:3338:20
+    at new Promise (<anonymous>)
+    at runWithCancel (file:///Users/ibrohimzagirov/NurTech/autoparts/.review/task-autoparts-import/server/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:3333:10)
+    at file:///Users/ibrohimzagirov/NurTech/autoparts/.review/task-autoparts-import/server/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:3318:20
+    at new Promise (<anonymous>)
+    at runWithTimeout (file:///Users/ibrohimzagirov/NurTech/autoparts/.review/task-autoparts-import/server/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:3276:10)
+    at file:///Users/ibrohimzagirov/NurTech/autoparts/.review/task-autoparts-import/server/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:3904:64
+[Nest] 3745  - 11/06/2026, 5:27:46 PM    WARN [CrmLink] событие feedback не дошло до CRM: CRM 502: bad gateway
+[Nest] 3745  - 11/06/2026, 5:27:46 PM    WARN [CrmLink] событие alert не дошло до CRM: CRM 502: bad gateway
+[Nest] 3752  - 11/06/2026, 5:27:46 PM   ERROR [Audit] не записалось x.y: нет таблицы
+
+ Test Files  9 passed (9)
+      Tests  41 passed (41)
+   Start at  17:27:46
+   Duration  1.19s (import 79%, transform 14%, tests 6%, worker 1%)
+
+✔ без ключа молчит, ручка статуса — 404 (1.401125ms)
+✔ событие уходит в канонический адрес CRM с ключом и без перенаправлений (0.440583ms)
+✔ статус: только со своим ключом, договор schemaVersion 1 (0.594583ms)
+✔ ошибки склеиваются за 10 минут, не дошедшее событие уходит повтором (1.192541ms)
+✔ у каждого пресета есть название, описание, акцент и все переменные бренда (3.084667ms)
+✔ пресеты не берут заезженные шрифты (список дизайн-кита) (1.287333ms)
+✔ текст на кнопке и ссылки каждого пресета читаются (контраст от 4.5) в обеих темах (1.712708ms)
+✔ свой акцент: ссылки на светлом и тёмном фоне доводятся до контраста 4.5 (0.340459ms)
+✔ pick: одно имя — один пресет, никогда не базовый nurtech, разные имена расходятся (2.915667ms)
+✔ set меняет brand.css и рисует иконку с первой буквой названия (6.957041ms)
+✔ иконка экранирует букву (0.153458ms)
+✔ identity у старого проекта берётся из первого коммита (471.788542ms)
+✔ план и применение: обновить, слить, удалить, добавить, конфликт, lock и файлы только шаблона (534.769708ms)
+✔ rename не трогает общие правила политики и меняет порт только в своих файлах (0.2295ms)
+✔ файлы самого шаблона не переименовываются, а испорченная старым переименованием копия заменяется (418.52175ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1479.8765
+----------------------------------------------------------------------
+Ran 4 tests in 0.026s
+
+OK
+❯ Building...
+✔ Building...
+Application bundle generation complete. [1.463 seconds] - 2026-11-06T14:27:51.476Z
+
+
+ RUN  v5.0.5 /Users/ibrohimzagirov/NurTech/autoparts/.review/task-autoparts-import/web
+
+
+ Test Files  3 passed (3)
+      Tests  7 passed (7)
+   Start at  17:27:52
+   Duration  1.71s (environment 58%, import 21%, setup 13%, transform 6%, tests 1%)

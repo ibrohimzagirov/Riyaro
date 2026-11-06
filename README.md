@@ -26,3 +26,20 @@ createdb autoparts
 (cd web && npm ci && npm start)                                               # http://localhost:4200
 bash scripts/test.sh                                                          # быстрые тесты
 ```
+
+## Готовое приложение автозапчастей
+
+По решению заказчика от06.11.2026 готовая реализация Next.js/React импортирована отдельно в [`apps/autoparts`](apps/autoparts/README.md). Существующие `server/` и `web/`, паспорт CRM, правила и поставка шаблона сохранены. Шаблон и импортированное приложение не имеют общего входа, модели данных или производственной поставки; это перенос для проверки кода, не переключение сайта на сервере.
+
+```bash
+npm run setup:autoparts
+npm run dev:autoparts        # http://127.0.0.1:3001
+npm run test:autoparts
+npm run typecheck:autoparts
+npm run build:autoparts
+bash scripts/test.sh        # сохранённые проверки шаблона
+```
+
+Для обеих частей используйте Node24.15+ (при переносе проверено на24.22.2). Приложение использует PostgreSQL18, отдельную локальную базу `nurtech_autoparts_review`, учебные данные и прослушивает только loopback. Настройки находятся в `apps/autoparts/.env.example`; реальные `.env` и базы не переносятся в Git. Порт3000 оставлен исходному локальному проекту.
+
+Состав переноса, проверки и ограничения: [docs/AUTOPARTS_IMPORT.md](docs/AUTOPARTS_IMPORT.md). Действующие правила отправки: [AGENTS.md](AGENTS.md), паспорт [.nurtech/project.json](.nurtech/project.json), [scripts/project-policy.mjs](scripts/project-policy.mjs). Не отправлять напрямую в main и не обходить проверку CRM.

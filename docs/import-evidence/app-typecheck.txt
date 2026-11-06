@@ -1,0 +1,7 @@
+
+> typecheck:autoparts
+> npm --prefix apps/autoparts run typecheck
+
+
+> nurtech-autoparts@0.1.0 typecheck
+> tsc --noEmit

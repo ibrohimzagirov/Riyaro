@@ -1,0 +1,9 @@
+Snapshot UI server
+URL: http://127.0.0.1:3001/
+Source: /private/tmp/nurtech-audit-build.aZE9V0 (tested aca218b snapshot, not live incomplete patch)
+Database: nurtech_autoparts_audit_ui_20261105_2350
+PGHOST=/tmp; DATABASE_URL unset; no .env files; NURTECH_LOCAL_DEMO=true
+Exec session: 32286
+Start: env -u DATABASE_URL PGDATABASE=nurtech_autoparts_audit_ui_20261105_2350 PGHOST=/tmp NURTECH_LOCAL_DEMO=true ./node_modules/.bin/next dev --hostname 127.0.0.1 --port 3001
+Cleanup: stop session32286 first; then delete ONLY database nurtech_autoparts_audit_ui_20261105_2350 using an admin client. Never remove nurtech_autoparts_local or other test bases. Preserve screenshots/logs in research workspace.
+CLEANUP COMPLETED: session32286 exit0, no3001listener, temporary audit_ui database deleted and absence verified. Live3000 not touched.

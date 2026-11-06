@@ -1,0 +1,11 @@
+
+> setup:autoparts
+> bash apps/autoparts/scripts/dev-setup.sh
+
+
+> nurtech-autoparts@0.1.0 db:setup
+> tsx scripts/db-setup.ts
+
+Local database is ready. Existing records have been preserved.
+Локальная среда готова. Запуск: npm run dev
+Адрес: http://127.0.0.1:3000

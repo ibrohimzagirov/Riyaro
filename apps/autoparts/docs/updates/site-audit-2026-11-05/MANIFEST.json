@@ -1,0 +1,167 @@
+[
+  {
+    "path": "01_AUDIT.md",
+    "bytes": 52744,
+    "sha256": "02aa9cc69cf9af098bd609202e1df06a04749e1534a35c5b4aec7add475f9f89"
+  },
+  {
+    "path": "NurTech_Site_Audit.docx",
+    "bytes": 54989,
+    "sha256": "6f17625d90b17467f0b382eff7ee1c26c856f3f24a168c5ecd2da5e18c8b0ac1"
+  },
+  {
+    "path": "START_HERE.md",
+    "bytes": 5112,
+    "sha256": "2fecafc233ca0024a687f9954ac7cea85bf2d64b79987ebbf7985dca9b8e8723"
+  },
+  {
+    "path": "evidence/concurrent-changes-status.txt",
+    "bytes": 358,
+    "sha256": "0f19c94d0ae899d8c27f1f690bc5045157f371d49ba3b9091e6e176f6238bffb"
+  },
+  {
+    "path": "evidence/latest-patch-status.txt",
+    "bytes": 601,
+    "sha256": "6643070963bcde0d6c305b4427b5583332e306a9ebbc0487495345e2e2d36efa"
+  },
+  {
+    "path": "evidence/live-patch-typecheck.log",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "evidence/npm-build.log",
+    "bytes": 770,
+    "sha256": "3f082f1ddcfe442a7ca6ea881f6ac3a4d5d0a7c5c0ba766b4844e040e3ea72b6"
+  },
+  {
+    "path": "evidence/npm-test.log",
+    "bytes": 11902,
+    "sha256": "e3f92fffd939ef07111bb59b3d8b35ebb15a2eb261f8e5b442dd2eeb1f5ed1da"
+  },
+  {
+    "path": "evidence/regression-expired-fitment.log",
+    "bytes": 490,
+    "sha256": "e37e55aa0fde8e0e3a7ae2fec71b58aed57bbf1cb0af9d222df7da971216b6aa"
+  },
+  {
+    "path": "evidence/regression-expired-fitment.mjs",
+    "bytes": 3543,
+    "sha256": "6d96c6e009fa30e93a4082d1274607a3edcb7529acdb90bbaccc847ca9cd2f47"
+  },
+  {
+    "path": "evidence/snapshot-manifest.json",
+    "bytes": 5258,
+    "sha256": "ed05ce8323379193208da100ee5dce461d15b18e71bf8250d62d9a000a7be4be"
+  },
+  {
+    "path": "evidence/snapshot-server.txt",
+    "bytes": 834,
+    "sha256": "c3f42cc09be3071f58f1d32c22b05914001c0c092b4f2b93e31803b6748e274a"
+  },
+  {
+    "path": "evidence/typecheck.log",
+    "bytes": 104,
+    "sha256": "6ff6563bfaef7284b40187a6003bca604f48194d3f714e65b3c7e65a2e41e04c"
+  },
+  {
+    "path": "reference/NURTECH_WORKSHOP_DEVELOPER_SPEC.md",
+    "bytes": 75339,
+    "sha256": "757bdc52686073d1a6da561c2fa66d495cdc3cbca8f226f2031ccc26742ee1ed"
+  },
+  {
+    "path": "research/latest-audit-access-crm-2026-11-05.md",
+    "bytes": 15108,
+    "sha256": "b9c6ddc8d027f76c53fc7704dd37467d996ca643c497071f0e14e39e91d80700"
+  },
+  {
+    "path": "research/latest-audit-access-crm-stage2-2026-11-05.md",
+    "bytes": 10472,
+    "sha256": "1be89e3d60ddf57e11aa518541fd955a237523ac7d264adad64080cc076a984e"
+  },
+  {
+    "path": "research/latest-audit-design-2026-11-05.md",
+    "bytes": 22166,
+    "sha256": "1288d4c17cf7bf1d95f2907da91cf2d5e21f9c20a8c3694c349ef46b27b9d344"
+  },
+  {
+    "path": "research/latest-audit-live-2026-11-05.md",
+    "bytes": 10619,
+    "sha256": "36e78f7cbba961224546d8ca682236bb4ac9a1cea8c057a1c47f9fa30e5cf728"
+  },
+  {
+    "path": "research/latest-audit-orders-data-2026-11-05.md",
+    "bytes": 19139,
+    "sha256": "99e763e34b878cbb03a9ac30d25c4a86a93160e0b811772208cf2194642b7de4"
+  },
+  {
+    "path": "research/latest-audit-patch-surface-2026-11-05.md",
+    "bytes": 4592,
+    "sha256": "423202af9694c57c0277adb51511d5f751418426c7e6560cb8793b90665dea45"
+  },
+  {
+    "path": "research/latest-audit-tests-2026-11-05.md",
+    "bytes": 13513,
+    "sha256": "20f9dbaca67373d4b1e24e2c601655f1d0b85e9f073b2f37d355eae04bbd7556"
+  },
+  {
+    "path": "screenshots/01-desktop-search.png",
+    "bytes": 86624,
+    "sha256": "45d901d6cdb281a3d9afe3fbbaefeea5f1d5254306c03beaea2544198a404f97"
+  },
+  {
+    "path": "screenshots/02-arabic-digits-no-results.png",
+    "bytes": 84311,
+    "sha256": "444a6535cb172c4763e0bacccc5d00e31b5134f1b3a582778caf5b0e34dce00a"
+  },
+  {
+    "path": "screenshots/03-lost-guest-cart.png",
+    "bytes": 45029,
+    "sha256": "7bdb29ce8194df76dbf2d0d29b21dc870ea59593b23db73f4f75d55b69680963"
+  },
+  {
+    "path": "screenshots/04-unsaved-quantity.png",
+    "bytes": 57595,
+    "sha256": "dc87f257d63a9fe98dded34c63e5e61ba06bfa513f386a306ed78eb5bf7e1c67"
+  },
+  {
+    "path": "screenshots/05-seller-dashboard.png",
+    "bytes": 75099,
+    "sha256": "0d4e0091bb6f9f5a363f2c66c816bb6ea1645524ae73b81536db194f448e562c"
+  },
+  {
+    "path": "screenshots/06-import-error-no-detail.png",
+    "bytes": 66825,
+    "sha256": "63bda90e2b893e77f00cba2082430a1bcece5dd68591b14c6848890fb033511d"
+  },
+  {
+    "path": "screenshots/07-concurrent-build-error.png",
+    "bytes": 40832,
+    "sha256": "fc24bbf7ab4e7e511ac8c7d3224b044222c6b82d8a306dc1d9b3290225251e1e"
+  },
+  {
+    "path": "screenshots/08-ar-mobile-home-snapshot.png",
+    "bytes": 31796,
+    "sha256": "6cdad1ecc406b7718b05f9575eb1b8eb409a186e6f631c4b7714665e8176f97f"
+  },
+  {
+    "path": "screenshots/09-ar-mobile-offer-snapshot.png",
+    "bytes": 27209,
+    "sha256": "9de0fa2bd22333388090d26d38a686a69fa6ea87643e79a69748165a5902e937"
+  },
+  {
+    "path": "screenshots/10-vehicle-empty-field-restored.png",
+    "bytes": 41044,
+    "sha256": "1b7ed15974889d891b6a7e28ca4150370e29be49cf9b2f95705c862074581d05"
+  },
+  {
+    "path": "screenshots/11-en-tablet.png",
+    "bytes": 67305,
+    "sha256": "34e6a4da030a81b48590a1e7c1366177e4f693d06509fb694aba44b0b1a640bb"
+  },
+  {
+    "path": "screenshots/12-ar-seller-mobile-snapshot.png",
+    "bytes": 26815,
+    "sha256": "b46a8f446083c67c38687c83447d0526999d86f39fe3903aa46af7aa1ce75301"
+  }
+]

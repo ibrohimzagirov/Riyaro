@@ -1,0 +1,3 @@
+Command: ./node_modules/.bin/tsc --noEmit --incremental false
+Exit: 0
+Result: no TypeScript diagnostics

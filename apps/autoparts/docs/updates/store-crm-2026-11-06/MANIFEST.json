@@ -1,0 +1,53 @@
+{
+  "version": "1.0",
+  "date": "2026-11-06",
+  "docx_pages": 14,
+  "acceptance_checks": 36,
+  "files": [
+    {
+      "path": "01_SPECIFICATION.md",
+      "bytes": 69030,
+      "sha256": "5837faac79a16a9c771d60573330bc40913283d7fa69f100372299fc62f91cdd"
+    },
+    {
+      "path": "DEVELOPMENT_WORKFLOW.md",
+      "bytes": 5833,
+      "sha256": "bad4ad9595b8217d59e16ec235cdaf95bbacfbed1277739ac348e88729161275"
+    },
+    {
+      "path": "NurTech_Store_CRM_Specification.docx",
+      "bytes": 58161,
+      "sha256": "67d34f05b9a9f13a7735fc2e8bc7c7a8c2168bb80d5c101c3b1cc3a8937fd062"
+    },
+    {
+      "path": "START_HERE.md",
+      "bytes": 3526,
+      "sha256": "0637997bc8adc4e0ace9fda95154bf651d010318024ad72ab75480f9ec096503"
+    },
+    {
+      "path": "reference/NURTECH_WORKSHOP_DEVELOPER_SPEC.md",
+      "bytes": 75339,
+      "sha256": "757bdc52686073d1a6da561c2fa66d495cdc3cbca8f226f2031ccc26742ee1ed"
+    },
+    {
+      "path": "research/parts-crm-global-2026-11-06.md",
+      "bytes": 27323,
+      "sha256": "7d262e02dc77c11cf37dff4cdb9f9431f2647c80806b84cdc67555e8daaaec29"
+    },
+    {
+      "path": "research/parts-crm-integration-2026-11-06.md",
+      "bytes": 23880,
+      "sha256": "70e0c0f9f30de77f9cf38abf22cc136976952a44d1115b24aeb50a7d0a4e7324"
+    },
+    {
+      "path": "research/parts-crm-ru-2026-11-06.md",
+      "bytes": 21963,
+      "sha256": "a1976fb5d10e1d5e9d88c5341c5b92f52f2e527349cf427491d1a075b8fc7bcb"
+    },
+    {
+      "path": "research/parts-crm-saudi-2026-11-06.md",
+      "bytes": 9307,
+      "sha256": "ae70121cee6d81985713d4efc67e89e23a4b70ab9b12a211a20a5dd6df85c715"
+    }
+  ]
+}
