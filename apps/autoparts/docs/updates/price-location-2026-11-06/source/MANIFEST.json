@@ -1,0 +1,24 @@
+{
+  "version": "1.0",
+  "date": "2026-11-06",
+  "kind": "separate_addendum",
+  "docx_pages": 5,
+  "acceptance_checks": 16,
+  "files": [
+    {
+      "path": "01_ADDENDUM.md",
+      "bytes": 27011,
+      "sha256": "b60561e6fcdb8e51e3d58491451d26d8c4f1aa1af83a8b4ea3162cae70328a40"
+    },
+    {
+      "path": "NurTech_Price_Location_Addendum.docx",
+      "bytes": 45454,
+      "sha256": "0f86bab856279a043b39d355730e7213ab9eedd2ac5cd8a6c112d81da5a1ef88"
+    },
+    {
+      "path": "START_HERE.md",
+      "bytes": 2082,
+      "sha256": "64484de656695d0080fd813d74a7789deec7534a2a72f0d6ed85872812589d32"
+    }
+  ]
+}

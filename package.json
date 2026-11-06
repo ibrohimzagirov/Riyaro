@@ -3,6 +3,11 @@
   "private": true,
   "scripts": {
     "test": "bash scripts/test.sh",
-    "updatedesk:note": "node tools/updatedesk-note.mjs"
+    "updatedesk:note": "node tools/updatedesk-note.mjs",
+    "setup:autoparts": "bash apps/autoparts/scripts/dev-setup.sh",
+    "dev:autoparts": "npm --prefix apps/autoparts run dev:review",
+    "test:autoparts": "npm --prefix apps/autoparts test",
+    "typecheck:autoparts": "npm --prefix apps/autoparts run typecheck",
+    "build:autoparts": "npm --prefix apps/autoparts run build"
   }
 }

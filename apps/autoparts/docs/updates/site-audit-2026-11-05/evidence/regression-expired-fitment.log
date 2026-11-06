@@ -1,0 +1,16 @@
+{
+  "database": "nurtech_autoparts_audit_1793910810358",
+  "firstAcceptance": 200,
+  "oldConverted": true,
+  "freshProposalStatus": "confirmed",
+  "freshValidUntil": "2026-11-07T20:33:30.844Z",
+  "secondAcceptance": 409,
+  "error": {
+    "code": "FITMENT_CONFIRMATION_REQUIRED",
+    "details": {
+      "offerId": "fixture-1"
+    }
+  }
+}
+REPRODUCED: expired converted old proposal blocks acceptance of freshly confirmed proposal.
+Deleted only the uniquely created disposable audit database.

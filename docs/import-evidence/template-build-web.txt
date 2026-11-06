@@ -1,0 +1,37 @@
+
+> autoparts-web@0.1.0 build
+> ng build
+
+❯ Building...
+✔ Building...
+Initial chunk files | Names                           |  Raw size | Estimated transfer size
+chunk-BOi2-Z4t.js   | -                               | 379.18 kB |               101.41 kB
+styles-VI6NEMRO.css | styles                          | 156.54 kB |                15.03 kB
+main-RR6FXYFX.js    | main                            | 141.65 kB |                28.89 kB
+chunk-CsyD-zhB.js   | -                               |   8.51 kB |                 1.40 kB
+chunk-DiB6BqPL.js   | -                               |   7.75 kB |                 3.29 kB
+chunk-Da4-SChG.js   | -                               | 633 bytes |               633 bytes
+
+                    | Initial total                   | 694.27 kB |               150.64 kB
+
+Lazy chunk files    | Names                           |  Raw size | Estimated transfer size
+chunk-DWDJCPfx.js   | -                               |  46.21 kB |                 8.88 kB
+chunk-89qpQsCr.js   | kit-page                        |  24.38 kB |                 5.72 kB
+chunk-PD2ojdZO.js   | taiga-ui-i18n-languages-russian |  12.68 kB |                 4.30 kB
+chunk-C8xs4F7g.js   | taiga-ui-i18n-languages-arabic  |  11.09 kB |                 3.82 kB
+chunk-DFiMzMhi.js   | -                               |  11.02 kB |                 2.44 kB
+chunk-2tPYOsv9.js   | team-page                       |   8.35 kB |                 2.88 kB
+chunk-BVtwFpCU.js   | settings-page                   |   6.13 kB |                 2.27 kB
+chunk-CdclHGoL.js   | -                               |   5.16 kB |                 1.18 kB
+chunk-D0erYKx0.js   | login-page                      |   4.45 kB |                 1.89 kB
+chunk-CQrQzZKA.js   | -                               |   4.00 kB |                 1.37 kB
+chunk-CAhiNAGc.js   | audit-page                      |   3.95 kB |                 1.68 kB
+chunk-CA22zjst.js   | home-page                       |   3.56 kB |                 1.37 kB
+chunk-BfsdqqrK.js   | -                               |   3.47 kB |                 1.27 kB
+chunk-2ThD4IvI.js   | -                               |   1.41 kB |               731 bytes
+chunk-7sUfcOGN.js   | -                               |   1.10 kB |               609 bytes
+...and 3 more lazy chunks files. Use "--verbose" to show all the files.
+
+Application bundle generation complete. [3.322 seconds] - 2026-11-06T14:28:04.097Z
+
+Output location: /Users/ibrohimzagirov/NurTech/autoparts/.review/task-autoparts-import/web/dist/web

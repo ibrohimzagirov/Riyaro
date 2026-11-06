@@ -38,26 +38,17 @@ services:
     environment:
       PORT: 3000
       DATABASE_URL: postgres://app:${DB_PASSWORD}@db:5432/app
-      JWT_SECRET: ${JWT_SECRET:?задай JWT_SECRET в .env}
-      PUBLIC_URL: https://${DOMAIN:-autoparts.nurtech.dev}
-      OWNER_TG_IDS: ${OWNER_TG_IDS:?задай OWNER_TG_IDS в .env}
-      # Бот входа необязателен: без него — одноразовая ссылка (node dist/cli.js login-link <id>).
-      AUTH_BOT_TOKEN: ${AUTH_BOT_TOKEN:-}
-      AUTH_BOT_USERNAME: ${AUTH_BOT_USERNAME:-}
-      # Бот уведомлений (пусто — бот входа), куда слать ошибки сервера, пояс бизнеса.
-      BOT_TOKEN: ${BOT_TOKEN:-}
-      ALERT_CHAT_ID: ${ALERT_CHAT_ID:-}
-      BUSINESS_TZ: ${BUSINESS_TZ:-Asia/Riyadh}
-      # Связь с crm.nurtech.dev (nurtech-project link <slug>).
-      CRM_LINK_TOKEN: ${CRM_LINK_TOKEN:-}
-      CRM_TEAM_REMOVE: ${CRM_TEAM_REMOVE:-disable}
+      NURTECH_PREVIEW_MODE: closed-demo
+      PREVIEW_ORIGIN: https://${DOMAIN:-autoparts.nurtech.dev}
+      PREVIEW_USER: ${PREVIEW_USER:?set PREVIEW_USER}
+      PREVIEW_PASSWORD: ${PREVIEW_PASSWORD:?set PREVIEW_PASSWORD}
       VIRTUAL_HOST: ${DOMAIN:-autoparts.nurtech.dev}
       VIRTUAL_PORT: 3000
       LETSENCRYPT_HOST: ${DOMAIN:-autoparts.nurtech.dev}
     depends_on:
       db: { condition: service_healthy }
-    mem_limit: 384m
-    memswap_limit: 384m
+    mem_limit: 768m
+    memswap_limit: 768m
     logging: *logging
     networks: [internal, webproxy]
     restart: always

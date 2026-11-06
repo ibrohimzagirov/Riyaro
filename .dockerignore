@@ -10,3 +10,8 @@ server/public
 .DS_Store
 .updatedesk
 backups
+
+**/.next
+**/*.tsbuildinfo
+apps/autoparts/docs
+apps/autoparts/tests
