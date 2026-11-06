@@ -102,7 +102,7 @@ async function garageLock(client: PoolClient, userId: string) {
   return (await client.query('SELECT vehicle_id,city FROM vehicle_contexts WHERE owner_id=$1 FOR UPDATE', [userId])).rows[0];
 }
 const offerSelect = `SELECT f.id, f.organization_id AS "organizationId", o.name AS "storeName", b.city,f.branch_id AS "branchId",${publicBranchSql} AS branch,
-  f.part_number AS "partNumber",f.brand,f.name,f.category,f.price::text,f.currency,f.vat_included AS "vatIncluded",${priceColumnsSql},
+  f.photos,f.description,f.part_number AS "partNumber",f.brand,f.name,f.category,f.price::text,f.currency,f.vat_included AS "vatIncluded",${priceColumnsSql},
   f.quantity,f.stock_status AS "stockStatus",f.checked_at AS "checkedAt",f.source_revision AS "sourceRevision",
   f.source_updated_at AS "sourceUpdatedAt" FROM offers f JOIN organizations o ON o.id=f.organization_id JOIN organization_branches b ON b.id=f.branch_id AND b.organization_id=f.organization_id`;
 type OfferRow = OfferPurchaseMetadata & {

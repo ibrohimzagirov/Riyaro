@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "db:setup": "tsx scripts/db-setup.ts",
-    "dev:review": "next dev --hostname 127.0.0.1 --port 3001"
+    "dev:review": "next dev --hostname 127.0.0.1 --port 3001",
+    "db:demo": "tsx scripts/db-demo.ts"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

@@ -1,3 +1,4 @@
+import {PASSWORD_MIN_LENGTH,PASSWORD_MAX_LENGTH} from './account-input';
 import {createHash,randomBytes,scrypt,timingSafeEqual} from 'node:crypto';
 import {parsePhoneNumberFromString} from 'libphonenumber-js';
 import type {PoolClient} from 'pg';
@@ -13,7 +14,7 @@ export const LOCAL_AUTH_CONTACT_LIMIT=8;
 export const LOCAL_AUTH_GLOBAL_LIMIT=120;
 
 export function validateLocalPassword(value:unknown):string {
-  if(typeof value!=='string'||value.length<10||value.length>128||!value.trim()||!value.isWellFormed()||value.includes('\u0000')){
+  if(typeof value!=='string'||value.length<PASSWORD_MIN_LENGTH||value.length>PASSWORD_MAX_LENGTH||!value.trim()||!value.isWellFormed()||value.includes('\u0000')){
     throw new LocalAuthError('INVALID_PASSWORD',422,[{field:'password',code:'INVALID_PASSWORD'}]);
   }
   return value;

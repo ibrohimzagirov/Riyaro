@@ -20,5 +20,5 @@ if ! pg_isready -q -h /tmp; then
 fi
 if [ ! -f .env.local ]; then cp .env.example .env.local; chmod 600 .env.local; fi
 if [ ! -d node_modules ]; then npm ci; fi
-npm run db:setup
+NURTECH_DEMO_DATASET=marketplace-v1 npm run db:setup
 printf '%s\n' 'Локальная среда готова. Запуск из apps/autoparts: npm run dev:review' 'Адрес: http://127.0.0.1:3001'

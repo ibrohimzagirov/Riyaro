@@ -1,3 +1,4 @@
+import {demoVinOffers} from './demo-vin-fixtures';
 import { Client, Pool, type PoolConfig } from 'pg';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -90,9 +91,17 @@ export async function migrateAndSeed(): Promise<void> {
         VALUES($1,$2,$3,'main',$4,$5,$6,$7,$8,$9,true,$10,$11,$12,$12,true,true) ON CONFLICT DO NOTHING`,
         ['fixture-' + (i + 1), store.id, 'connector-' + store.id, 'fixture-' + (i + 1), partNumber, brand, name, category, price, quantity, stockStatus, checkedAt]);
     }
+    for (const offer of demoVinOffers) {
+      const store = stores[offer.storeIndex];
+      await client.query(`INSERT INTO offers(id,organization_id,connector_id,warehouse_id,external_offer_id,part_number,brand,name,category,price,vat_included,quantity,stock_status,source_updated_at,checked_at,is_fixture,published)
+        VALUES($1,$2,$3,'main',$1,$4,$5,$6,$7,$8,true,$9,'in_stock',$10,$10,true,true) ON CONFLICT DO NOTHING`,
+        [offer.id,store.id,'connector-'+store.id,offer.partNumber,offer.brand,offer.name,offer.category,offer.price,offer.quantity,checkedAt]);
+    }
     const {bootstrapOrganizationBranches}=await import('./branches');
     await bootstrapOrganizationBranches(client);
     for(const table of ['offers','trade_orders','fitment_requests'])await client.query(`UPDATE ${table} t SET branch_id=b.id FROM organization_branches b WHERE t.branch_id IS NULL AND b.organization_id=t.organization_id AND b.is_primary`);
+    const {seedDemoMarketplace}=await import('./demo-marketplace');
+    await seedDemoMarketplace(client);
     await client.query('COMMIT');
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }

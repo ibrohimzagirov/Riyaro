@@ -1,3 +1,4 @@
+import {workshopRoute} from './workshop';
 import { previewAccess } from './preview-access';
 import {authenticateLocalAccount,LocalAuthError} from './local-auth';
 import {branchAccess} from './branches';
@@ -111,6 +112,7 @@ async function authorizeLegacyRequest(request:Request,user:DemoUser,client?:Pool
   if(mode!=='personal'&&input.vehicleId)deny();
   return;
  }
+ if(path[0]==='workshop'){if(mode!=='workshop')deny();return;}
  if(mode==='workshop')deny();
  if(mode!=='store')return;
  if(path[0]==='cart'||path[0]==='vehicles'||path[0]==='vehicle-context')deny();
@@ -148,7 +150,7 @@ async function requireOwner(request: Request, client?: PoolClient, lock = false)
   if (user.role !== 'owner' || !user.organizationId) throw new ApiError('FORBIDDEN', 403);
   return user as DemoUser & { organizationId: string };
 }
-const offerSelect = `SELECT f.id, f.part_number AS "partNumber", f.brand, f.name, f.category, ${priceColumnsSql}, f.price::text, f.currency, f.quantity,
+const offerSelect = `SELECT f.id, f.photos, f.description, f.part_number AS "partNumber", f.brand, f.name, f.category, ${priceColumnsSql}, f.price::text, f.currency, f.quantity,
   f.stock_status AS "stockStatus", b.city, f.branch_id AS "branchId", ${publicBranchSql} AS branch, o.name AS "storeName", f.organization_id AS "organizationId", f.checked_at AS "checkedAt", f.vat_included AS "vatIncluded"
   FROM offers f JOIN organizations o ON o.id=f.organization_id JOIN organization_branches b ON b.id=f.branch_id AND b.organization_id=f.organization_id`;
 
@@ -262,6 +264,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
       const registered=await registerLocalAccount(await body(request),tokenHash(request));
       return await establishSession(request,registered.userId,registered.workspaceKey);
     }
+    if(path[0]==='workshop')return json(await workshopRoute(request,path,{body,currentUser}));
     if(path[0]==='seller')return json(await sellerRoute(request,path,{body,currentUser}));
     if(['vehicles','vehicle-context','fitment'].includes(path[0])) return json(await vehicleRoute(request,path,{body,currentUser}));
     if (path[0] === 'inbox' || (path[0] === 'orders' && path[2] === 'messages')) return json(await messagingRoute(request, path, { body, currentUser }));
@@ -276,12 +279,13 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
     }
     if (route === 'session' && request.method === 'POST') {
       const input = await body(request);
-      const personas = { buyer: 'demo-buyer', owner: 'demo-owner', staff: 'demo-staff', operator: 'demo-operator' } as const;
+      const personas = { buyer: 'demo-buyer', owner: 'demo-owner', staff: 'demo-staff', operator: 'demo-operator', workshop: 'market-demo-001-owner' } as const;
       if (typeof input.persona !== 'string' || !Object.hasOwn(personas, input.persona)) throw new ApiError('INVALID_PERSONA');
       const id = personas[input.persona as keyof typeof personas];
       const user = (await pool.query('SELECT id,name,role,organization_id AS "organizationId" FROM demo_users WHERE id=$1 AND enabled=true', [id])).rows[0];
       if (!user) throw new ApiError('ACCOUNT_DISABLED', 403);
-      const workspaceKey=input.persona==='operator'?'operator':input.persona==='owner'?'membership-demo-owner':input.persona==='staff'?'membership-demo-staff':'personal';
+      const marketplace=Boolean((await pool.query("SELECT 1 FROM audit_events WHERE id='market-demo-v1'")).rowCount);
+      const workspaceKey=input.persona==='workshop'?'market-demo-001-owner-workshop':marketplace&&input.persona==='owner'?'market-demo-001-persona-owner-store':marketplace&&input.persona==='staff'?'market-demo-001-persona-staff-store':input.persona==='operator'?'operator':input.persona==='owner'?'membership-demo-owner':input.persona==='staff'?'membership-demo-staff':'personal';
       return await establishSession(request,user.id,workspaceKey);
     }
     if (route === 'session' && request.method === 'DELETE') {

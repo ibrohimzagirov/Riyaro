@@ -39,6 +39,7 @@ services:
       PORT: 3000
       DATABASE_URL: postgres://app:${DB_PASSWORD}@db:5432/app
       NURTECH_PREVIEW_MODE: closed-demo
+      NURTECH_DEMO_DATASET: marketplace-v1
       PREVIEW_ORIGIN: https://${DOMAIN:-autoparts.nurtech.dev}
       PREVIEW_USER: ${PREVIEW_USER:?set PREVIEW_USER}
       PREVIEW_PASSWORD: ${PREVIEW_PASSWORD:?set PREVIEW_PASSWORD}

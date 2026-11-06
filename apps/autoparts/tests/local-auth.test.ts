@@ -27,7 +27,8 @@ after(async()=>{
 });
 
 test('password limits preserve passphrases and reject malformed or unbounded input',()=>{
-  for(const invalid of [undefined,null,123,'short',' '.repeat(20),'x'.repeat(129),'valid length\u0000','broken-\ud800-string'])assert.throws(()=>auth.validateLocalPassword(invalid),isError('INVALID_PASSWORD',422));
+  for(const invalid of [undefined,null,123,'short','1234567',' '.repeat(20),'x'.repeat(129),'valid length\u0000','broken-\ud800-string'])assert.throws(()=>auth.validateLocalPassword(invalid),isError('INVALID_PASSWORD',422));
+  assert.equal(auth.validateLocalPassword('Test1234'),'Test1234');
   assert.ok(auth.validateLocalPassword(' a valid phrase ')===' a valid phrase ');
   assert.ok(auth.validateLocalPassword('x'.repeat(128)).length===128);
   assert.equal(auth.normalizeLocalLoginContact(' NAME@EXAMPLE.INVALID '),'name@example.invalid');
@@ -126,4 +127,10 @@ test('HTTP registration password permits repeat login, rotates the supplied sess
   assert.equal(wrong.status,401);assert.deepEqual(wrong.data,missing.data);
   const priorEnvironment=process.env.NODE_ENV;Object.assign(process.env,{NODE_ENV:'production'});
   try{assert.equal((await request('POST','auth/login',{loginContact:input.loginContact,password})).status,403);}finally{Object.assign(process.env,{NODE_ENV:priorEnvironment});}
+});
+
+test('phone accounts accept the agreed eight-character password without changing older email accounts',async()=>{
+ const phone=await account({contact:'+966500000088',password:'Test1234'});
+ assert.equal((await auth.authenticateLocalAccount({loginContact:'050 000 0088',password:'Test1234'})).userId,phone.id);
+ await assert.rejects(()=>auth.hashLocalPassword('Test123'),isError('INVALID_PASSWORD',422));
 });

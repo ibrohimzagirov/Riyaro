@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import {before,after,test} from 'node:test';
+import {randomUUID} from 'node:crypto';
+delete process.env.DATABASE_URL;
+Object.assign(process.env,{PGDATABASE:'nurtech_autoparts_marketplace_release_test',PGHOST:'/tmp',NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true',NURTECH_DEMO_DATASET:'marketplace-v1'});
+let pool:import('pg').Pool,api:typeof import('../src/lib/server').handleRequest;
+async function call(cookie:string,method:string,path:string,body?:unknown){const r=await api(new Request('http://localhost:3000/api/'+path,{method,headers:{host:'localhost:3000',origin:'http://localhost:3000',cookie,...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined}),path.split('?')[0].split('/'));return{status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]??cookie};}
+function ok(r:{status:number;data:unknown}){assert.equal(r.status,200,JSON.stringify(r.data));}
+before(async()=>{const db=await import('../src/lib/db');pool=db.pool;assert.equal(db.connectionOptions.database,'nurtech_autoparts_marketplace_release_test');await db.setupDatabase();api=(await import('../src/lib/server')).handleRequest;});
+after(async()=>{await pool?.end();});
+test('complete synthetic dataset has stock, accounts, branches, histories, photos and missing-data cases',async()=>{
+ for(const [table,expected] of [['organizations',100],['offers',2400],['organization_branches',200],['trade_orders',800],['fitment_requests',400],['workshop_jobs',700]] as const){assert.equal((await pool.query(`SELECT count(*)::int AS n FROM ${table} WHERE id LIKE 'market-demo-%'`)).rows[0].n,expected,table);}
+ assert.equal((await pool.query("SELECT count(*)::int n FROM local_account_credentials WHERE user_id LIKE 'market-demo-%'")).rows[0].n,230);
+ assert.equal((await pool.query("SELECT count(*)::int n FROM order_messages WHERE order_id LIKE 'market-demo-%'")).rows[0].n,1600);
+ const counts=(await pool.query("SELECT count(*) FILTER(WHERE photos<>'[]')::int photos,count(*) FILTER(WHERE price IS NULL)::int no_price,count(DISTINCT category)::int categories FROM offers WHERE id LIKE 'market-demo-%'")).rows[0];assert.deepEqual(counts,{photos:1800,no_price:100,categories:6});
+});
+test('seed reruns preserve edits and credentials; production without explicit demo is rejected',async()=>{
+ const {seedDemoMarketplace,marketplaceEnabled}=await import('../src/lib/demo-marketplace');const db=await pool.connect();
+ try{await db.query('BEGIN');await db.query("UPDATE offers SET price=777.00 WHERE id='market-demo-001-offer-01'");await seedDemoMarketplace(db);assert.equal((await db.query("SELECT price FROM offers WHERE id='market-demo-001-offer-01'")).rows[0].price,'777.00');await db.query('ROLLBACK');}finally{db.release();}
+ Object.assign(process.env,{NODE_ENV:'production'});assert.throws(()=>marketplaceEnabled());Object.assign(process.env,{NODE_ENV:'test'});delete process.env.NURTECH_DEMO_DATASET;assert.equal(marketplaceEnabled(),false);process.env.NURTECH_DEMO_DATASET='marketplace-v1';
+});
+test('buyer and store personas open populated dashboards; private staff cannot cross organizations or branches',async()=>{
+ const buyer=await call('','POST','session',{persona:'buyer'});ok(buyer);const orders=await call(buyer.cookie,'GET','orders');ok(orders);assert.ok(orders.data.orders.length>=20);
+ const owner=await call('','POST','session',{persona:'owner'});ok(owner);const dashboard=await call(owner.cookie,'GET','seller/dashboard');ok(dashboard);assert.ok(dashboard.data.queue.length>=5);assert.equal(dashboard.data.inventory.count,12);
+ const staff=await call('','POST','auth/login',{loginContact:'staff001@example.invalid',password:'DemoParts2026!'});ok(staff);
+ assert.equal((await call(staff.cookie,'GET','orders/market-demo-002-order-1')).status,404);
+ assert.equal((await call(staff.cookie,'GET','orders/market-demo-001-order-2')).status,404);
+ const inv=await call(staff.cookie,'GET','seller/inventory');ok(inv);assert.equal(inv.data.offers.length,12);
+ const boot=await call(owner.cookie,'GET','bootstrap');ok(boot);assert.equal(boot.data.connector.privateOfferCount,1);assert.equal(boot.data.connector.recentRuns.length,1);
+});
+test('workshop is a separate persona with usable jobs, guarded transitions and organization isolation',async()=>{
+ const workshop=await call('','POST','session',{persona:'workshop'});ok(workshop);
+ const jobs=await call(workshop.cookie,'GET','workshop/jobs');ok(jobs);assert.ok(jobs.data.jobs.length>=4);
+ const created=await call(workshop.cookie,'POST','workshop/jobs',{customerName:'QA synthetic',vehicleLabel:'Demo vehicle',service:'Diagnosis',partsQuery:'DEMO-OIL-001',scheduledAt:new Date().toISOString()});ok(created);
+ const id=created.data.job.id;
+ try{
+  const changed=await call(workshop.cookie,'PATCH',`workshop/jobs/${id}`,{expectedVersion:1,status:'diagnosis'});ok(changed);
+  assert.equal((await call(workshop.cookie,'PATCH',`workshop/jobs/${id}`,{expectedVersion:1,status:'repair'})).status,409);
+  assert.equal((await call(workshop.cookie,'PATCH',`workshop/jobs/${id}`,{expectedVersion:2,status:'completed'})).status,409);
+  assert.equal((await call(workshop.cookie,'PATCH','workshop/jobs/market-demo-002-job-1',{expectedVersion:1,status:'diagnosis'})).status,404);
+  const buyer=await call('','POST','session',{persona:'buyer'});assert.equal((await call(buyer.cookie,'GET','workshop/jobs')).status,403);
+  assert.equal((await call(workshop.cookie,'GET','seller/inventory')).status,403);
+ }finally{await pool.query('DELETE FROM workshop_jobs WHERE id=$1',[id]);}
+});
+test('catalog can page, filter oils, show mixed media/location and still find the requested VIN',async()=>{
+ const oils=await call('','POST','fitment/search',{query:'',category:'oils'});ok(oils);assert.ok(oils.data.offers.length>0);assert.ok(oils.data.offers.every((o:any)=>o.category==='oils'));
+ const first=await call('','GET','public/branches/market-demo-001-branch-1');ok(first);assert.equal(first.data.branch.locationAvailable,true);assert.equal(first.data.store.photos.length,2);assert.ok(first.data.offers.some((o:any)=>o.photos.length));
+ const missing=await call('','GET','public/branches/market-demo-004-branch-1');ok(missing);assert.equal(missing.data.branch.locationAvailable,false);assert.deepEqual(missing.data.store.photos,[]);
+ const vin=await call('','POST','fitment/search',{query:'LGWDCF192RJ619187'});ok(vin);assert.equal(vin.data.offers.length,4);
+});
+test('seeded order quotes, messages and fulfillment are usable through application routes',async()=>{
+ const owner=await call('','POST','session',{persona:'owner'});ok(owner);
+ const order=await call(owner.cookie,'GET','orders/market-demo-001-order-1');ok(order);assert.ok(order.data.order.quote.items[0].price);assert.equal(order.data.order.paid,false);
+ const messages=await call(owner.cookie,'GET','orders/market-demo-001-order-1/messages?context=seller');ok(messages);
+ const buyer=await call('','POST','session',{persona:'buyer'});const detail=await call(buyer.cookie,'GET','seller/orders/market-demo-001-order-6/fulfillment?context=buyer');ok(detail);
+});
+
+test('normally registered workshop permission can create and read jobs without seller permissions',async()=>{
+ const registered=await call('','POST','registration',{participant:'workshop',name:'Workshop permission QA',loginContact:randomUUID()+'@example.invalid',password:'Test1234',idempotencyKey:randomUUID(),organization:{name:'Synthetic workshop QA',city:'Riyadh',workPhone:'0500000000',branch:{name:'Main',pickupAvailable:false}}});ok(registered);
+ try{const jobs=await call(registered.cookie,'GET','workshop/jobs');ok(jobs);assert.deepEqual(jobs.data.jobs,[]);const created=await call(registered.cookie,'POST','workshop/jobs',{customerName:'QA',vehicleLabel:'QA car',service:'Diagnosis',scheduledAt:new Date().toISOString()});ok(created);await pool.query('DELETE FROM workshop_jobs WHERE id=$1',[created.data.job.id]);}finally{const identity=await call(registered.cookie,'GET','bootstrap');const id=identity.data.user.id,org=identity.data.user.workspace.organizationId;await pool.query('DELETE FROM organization_events WHERE organization_id=$1',[org]);await pool.query('DELETE FROM audit_events WHERE organization_id=$1',[org]);await pool.query('DELETE FROM onboarding_requests WHERE user_id=$1',[id]);await pool.query('DELETE FROM sessions WHERE user_id=$1',[id]);await pool.query('DELETE FROM store_drafts WHERE organization_id=$1',[org]);await pool.query('DELETE FROM connectors WHERE organization_id=$1',[org]);await pool.query('UPDATE organizations SET created_by=NULL WHERE id=$1',[org]);await pool.query('DELETE FROM organizations WHERE id=$1',[org]);await pool.query('DELETE FROM demo_users WHERE id=$1',[id]);}
+});

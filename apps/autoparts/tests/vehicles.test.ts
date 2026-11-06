@@ -234,3 +234,17 @@ test('general search ignores saved active car and provider failure; city-only co
   const garage = await call('GET','vehicles',undefined,isolated);
   assert.equal(garage.data.activeVehicleId,null); assert.equal(garage.data.city,'Dammam'); assert.equal(garage.data.vehicles.length,1);
 });
+
+test('requested VIN returns four synthetic offers from general search and a saved demo vehicle', async()=>{
+ const {DEMO_SEARCH_VIN,demoVinOffers}=await import('../src/lib/demo-vin-fixtures');
+ const expected=demoVinOffers.map(offer=>offer.id).sort();
+ const general=await call('POST','fitment/search',{query:DEMO_SEARCH_VIN,city:''},'');
+ assert.equal(general.status,200);assert.deepEqual(general.data.offers.map((offer:{id:string})=>offer.id).sort(),expected);
+ assert.ok(general.data.offers.every((offer:{fitment:{status:string}})=>offer.fitment.status==='not_checked'));
+ const car=await add(DEMO_SEARCH_VIN,'Explicit VIN demonstration');
+ assert.equal(car.resolution.demo,true);assert.equal(car.details.make,'NurTech Demo');assert.equal(car.details.year,undefined);
+ const scoped=await call('POST','fitment/search',{query:DEMO_SEARCH_VIN,vehicleId:car.id,vehicleVersion:car.version,city:''});
+ assert.equal(scoped.status,200);assert.deepEqual(scoped.data.offers.map((offer:{id:string})=>offer.id).sort(),expected);
+ assert.ok(scoped.data.offers.every((offer:{fitment:{evidence:{demo:boolean}[]}})=>offer.fitment.evidence.every(item=>item.demo)));
+ const missing=await call('POST','fitment/search',{query:'LGWDCF192RJ619188',city:''},'');assert.equal(missing.data.offers.length,0);
+});
