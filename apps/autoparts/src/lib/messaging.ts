@@ -1,3 +1,4 @@
+import {allowedBranchIds} from './branches';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { pool } from './db';
@@ -55,8 +56,9 @@ function publicMessage(row: Record<string, unknown>): OrderMessage {
 }
 async function memberOrder(client: PoolClient, orderId: string, user: DemoUser, context: MessageContext, sending: boolean, writing=sending) {
   checkActor(user, context);
-  const row = (await client.query(`SELECT * FROM trade_orders WHERE id=$1 AND ${context === 'buyer' ? 'buyer_id' : 'organization_id'}=$2 ${sending ? 'FOR UPDATE' : 'FOR SHARE'}`, [orderId, context === 'buyer' ? user.id : user.organizationId])).rows[0];
+  const row = (await client.query(`SELECT * FROM trade_orders WHERE id=$1 AND ${context === 'buyer' ? user.workspace.kind==='workshop'?'buyer_organization_id':'buyer_id' : 'organization_id'}=$2 AND (${context==='buyer'&&user.workspace.kind!=='workshop'?'buyer_organization_id IS NULL':'true'}) ${sending ? 'FOR UPDATE' : 'FOR SHARE'}`, [orderId, context === 'buyer' ? user.workspace.kind==='workshop'?user.workspace.organizationId:user.id : user.organizationId])).rows[0];
   if (!row) throw new MessagingError('ORDER_NOT_FOUND', 404);
+  if(user.workspace.kind==='workshop'&&!(await allowedBranchIds(client,user,'workshop.purchase')).includes(row.buyer_branch_id))throw new MessagingError('ORDER_NOT_FOUND',404);
   if(context==='seller')await requireDocumentBranch(client,user,row.branch_id,'seller.messages',writing);
   if (sending && context === 'seller') {
     const store = (await client.query('SELECT restricted FROM organizations WHERE id=$1 FOR SHARE', [row.organization_id])).rows[0];
@@ -104,7 +106,7 @@ async function inbox(client: PoolClient, params: URLSearchParams, user: DemoUser
     FROM order_threads t JOIN trade_orders o ON o.id=t.order_id
     JOIN LATERAL (SELECT m.* FROM order_messages m WHERE m.thread_id=t.id AND m.id<=$3::bigint ORDER BY m.id DESC LIMIT 1) last_message ON true
     LEFT JOIN message_receipts r ON r.thread_id=t.id AND r.user_id=$5 AND r.context=$2
-    WHERE ${context === 'buyer' ? 'o.buyer_id' : 'o.organization_id'}=$1 AND ($4::bigint IS NULL OR last_message.id<$4::bigint) AND ($7::text[] IS NULL OR o.branch_id=ANY($7::text[]))
+    WHERE ${context === 'buyer' ? 'o.buyer_id' : 'o.organization_id'}=$1 AND (${context==='buyer'?'o.buyer_organization_id IS NULL':'true'}) AND ($4::bigint IS NULL OR last_message.id<$4::bigint) AND ($7::text[] IS NULL OR o.branch_id=ANY($7::text[]))
     ORDER BY last_message.id DESC LIMIT $6`, [context === 'buyer' ? user.id : user.organizationId, context, snapshot, cursor?.before ?? null, user.id, limit + 1, branchIds])).rows;
   const visible = rows.slice(0, limit);
   const threads = visible.map(row => ({ threadId: row.thread_id, orderId: row.order_id, context,

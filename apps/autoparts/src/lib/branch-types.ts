@@ -6,6 +6,6 @@ export type InvitationSummary={id:string;organizationId:string;organizationName:
 export type BranchState={selectedBranchId:string|null;branches:BranchSummary[];branchPermissions:string[];branchAccessLost?:true};
 
 export const branchPermissions=['branches.read','branches.manage','stock.read','cost.read','price.edit','transfer.confirm','transfer.ship','transfer.receive','payment.record','stock.adjust'];
-export const assignablePermissions=[...branchPermissions,'seller.orders','seller.inventory','seller.messages','seller.connector','workshop.crm'];
+export const assignablePermissions=[...branchPermissions,'seller.orders','seller.inventory','seller.messages','seller.connector','workshop.crm','workshop.work','workshop.purchase','workshop.partnership','workshop.finance','partnership.manage','partnership.finance'];
 
 export type FirstBranchInput={name:string;address:string;pickupAvailable:boolean;workPhone?:string;hours?:string;district?:string;entranceNote?:string;latitude?:number|null;longitude?:number|null;locationConfirmed?:boolean};

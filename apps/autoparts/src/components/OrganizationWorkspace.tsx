@@ -87,7 +87,7 @@ export default function OrganizationWorkspace({locale,organizationId,onChanged,o
       </form>
     </div><aside className="workspace-aside">
       <section className="workspace-panel"><h2><Search size={18}/> {c('findParts')}</h2><p>{c('generalSearchHint')}</p><div className="workspace-actions"><button className="primary-button" disabled={busy} onClick={onBrowseParts}><Search size={17}/>{c('findParts')}</button><button className="text-button" disabled={busy} onClick={onBackToPersonal}><UserRound size={16}/> {c('personalLink')}</button>{!workshop&&onOpenStore&&<button className="secondary-button" disabled={busy} onClick={onOpenStore}>{c('storeLink')}</button>}</div></section>
-      {workshop&&<section className="workspace-panel workspace-future"><h2><UsersRound size={19}/>{c('nextStage')}</h2><p>{c('crmNext')}</p><p>{c('procurementNext')}</p></section>}
+
       <OrganizationHistory organization={organization} locale={locale}/>
     </aside></div>
   </section>;

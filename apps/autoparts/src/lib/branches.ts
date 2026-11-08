@@ -133,7 +133,9 @@ async function dispatchBranchRoute(db:DB,request:Request,path:string[],input:Rec
   if(status==='archived'){
    const pending=(await db.query("SELECT 1 FROM trade_orders t WHERE organization_id=$1 AND (to_jsonb(t)->>'branch_id'=$2 OR (to_jsonb(t)->>'branch_id' IS NULL AND $3::boolean)) AND (status IN ('submitted','awaiting_customer') OR (status='confirmed' AND NOT EXISTS(SELECT 1 FROM seller_fulfillments f WHERE f.order_id=t.id AND f.status='completed'))) LIMIT 1",[org,row.id,row.is_primary])).rowCount;
    const requests=(await db.query("SELECT 1 FROM fitment_requests r WHERE organization_id=$1 AND (to_jsonb(r)->>'branch_id'=$2 OR (to_jsonb(r)->>'branch_id' IS NULL AND $3::boolean)) AND linked_order_id IS NULL AND status IN ('submitted','need_info','confirmed') LIMIT 1",[org,row.id,row.is_primary])).rowCount;
-   if(pending||requests)status='closing';
+   const workshopOpen=(await db.query("SELECT 1 FROM workshop_records WHERE organization_id=$1 AND branch_id=$2 AND kind='visit' AND NOT archived AND data->>'status' IN ('open','in_progress') LIMIT 1",[org,row.id])).rowCount;
+   const workshopOrders=(await db.query("SELECT 1 FROM trade_orders t JOIN order_quotes q ON q.order_id=t.id AND q.version=t.current_version WHERE t.buyer_organization_id=$1 AND t.buyer_branch_id=$2 AND (t.status IN ('submitted','awaiting_customer') OR (t.status='confirmed' AND EXISTS(SELECT 1 FROM jsonb_array_elements(q.items) l WHERE (l->>'quantity')::integer>COALESCE((SELECT sum((e.data->>'quantity')::integer) FROM workshop_order_events e WHERE e.order_id=t.id AND e.action='receipt' AND e.data->>'lineId'=l->>'lineId'),0)))) LIMIT 1",[org,row.id])).rowCount;
+   if(pending||requests||workshopOpen||workshopOrders)status='closing';
   }
   const locationChanged=data.locationChanged||data.workPhone!==row.work_phone||data.hours!==row.hours||data.pickupAvailable!==row.pickup_available;
   const next=(await db.query(`UPDATE organization_branches SET name=$1,city=$2,address=$3,work_phone=$4,hours=$5,pickup_available=$6,latitude=$7,longitude=$8,status=$9,version=version+1,updated_at=now(),district=$11,entrance_note=$12,location_confirmed=$13,

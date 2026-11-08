@@ -1,4 +1,8 @@
 import {workshopRoute} from './workshop';
+import {workshopPartnersRoute} from './workshop-partners';
+import {actor as workshopActor,need as workshopNeed} from './workshop-common';
+import {workshopTradeRoute} from './workshop-trade';
+import {workshopCabinetRoute} from './workshop-cabinet';
 import { previewAccess } from './preview-access';
 import {authenticateLocalAccount,LocalAuthError} from './local-auth';
 import {branchAccess} from './branches';
@@ -258,6 +262,10 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
     }
     if(request.method==='GET'&&path.length===3&&path[0]==='public'&&path[1]==='branches')return json(await getPublicStoreBranch(path[2],new URL(request.url).searchParams.get('offerId'),new URL(request.url).searchParams.get('quantity')??undefined));
     if(request.method==='POST'&&route==='maps/search')return json(await searchMapAddresses((await body(request)).query));
+    if(path[0]==='workshop-partners')return json(await workshopPartnersRoute(request,path,request.method==='GET'?{}:await body(request),tokenHash(request)));
+    if(path[0]==='workshop-messages'&&path.length===2)return json(await messagingRoute(request,['orders',path[1],'messages'],{body,currentUser:async(req,db)=>{const user=await workshopActor(db,req,tokenHash(req));workshopNeed(user,user.workspace.kind==='workshop'?'workshop.purchase':'seller.messages');return user;}}));
+    if(path[0]==='workshop-trade')return json(await workshopTradeRoute(request,path,request.method==='GET'?{}:await body(request),tokenHash(request)));
+    if(path[0]==='workshop'&&path[1]!=='jobs')return json(await workshopCabinetRoute(request,path,request.method==='GET'?{}:await body(request),tokenHash(request)));
     if(path[0]==='workspaces')return json(await workspaceRoute(request,path,request.method==='GET'?{}:await body(request),tokenHash(request)));
     if(route==='auth/login'&&request.method==='POST'){const result=await authenticateLocalAccount(await body(request));return await establishSession(request,result.userId,result.workspaceKey);}
     if(route==='registration'&&request.method==='POST'){

@@ -64,7 +64,7 @@ export async function migrateAndSeed(): Promise<void> {
     ];
     for (const user of users) await client.query('INSERT INTO demo_users(id,name,role,organization_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING', user);
     for(const [id,role,permissions] of [
-      ['demo-owner','owner',['organization.manage','team.manage','seller.orders','seller.inventory','seller.messages','seller.connector']],
+      ['demo-owner','owner',['organization.manage','team.manage','seller.orders','seller.inventory','seller.messages','seller.connector','partnership.manage','partnership.finance']],
       ['demo-staff','staff',['seller.orders','seller.inventory','seller.messages']],
     ] as const)await client.query("INSERT INTO organization_memberships(id,user_id,organization_id,activity,role,permissions,legacy_bound) VALUES($1,$2,'demo-riyadh','store',$3,$4,true) ON CONFLICT DO NOTHING",['membership-'+id,id,role,[...permissions]]);
 

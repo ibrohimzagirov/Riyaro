@@ -11,9 +11,9 @@ import type {Activity,Participant,Workspace,WorkspaceState,OrganizationProfile,O
 export class WorkspaceError extends Error {
   constructor(public code:string,public status=400,public fields?:{field:string;code:string}[],public details?:unknown){super(code);}
 }
-export const storeOwnerPermissions=[...branchPermissions,'organization.manage','team.manage','seller.orders','seller.inventory','seller.messages','seller.connector'];
+export const storeOwnerPermissions=[...branchPermissions,'organization.manage','team.manage','seller.orders','seller.inventory','seller.messages','seller.connector','partnership.manage','partnership.finance'];
 export const storeStaffPermissions=['branches.read','stock.read','seller.orders','seller.inventory','seller.messages'];
-const workshopOwnerPermissions=[...branchPermissions,'organization.manage','team.manage','workshop.crm'];
+export const workshopOwnerPermissions=[...branchPermissions,'organization.manage','team.manage','workshop.crm','workshop.work','workshop.purchase','workshop.partnership','workshop.finance'];
 const personal=(name:string):Workspace=>({key:'personal',kind:'personal',organizationId:null,membershipId:null,name,status:null,permissions:[]});
 const operator=(name:string):Workspace=>({key:'operator',kind:'operator',organizationId:null,membershipId:null,name,status:null,permissions:['organization.review']});
 type Queryable=Pick<PoolClient,'query'>;

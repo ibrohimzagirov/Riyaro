@@ -1,3 +1,4 @@
+import {allowedBranchIds} from './branches';
 import {publicBranchSql,samePublicBranch,type PublicBranch} from './public-branch';
 import {documentBranchIds,requireDocumentBranch} from './document-branch';
 import { createHash, randomUUID } from 'node:crypto';
@@ -127,7 +128,7 @@ async function checkedItemContext(client:PoolClient,user:DemoUser,item:Pick<Cart
 async function getOrder(client: PoolClient, id: string, user: DemoUser, lock = false) {
   buyer(user);
   const sellerOrg = ['owner', 'staff'].includes(user.role) ? user.organizationId : null;
-  const row = (await client.query(`SELECT * FROM trade_orders WHERE id=$1 AND (buyer_id=$2 OR organization_id=$3) ${lock ? 'FOR UPDATE' : ''}`, [id, user.id, sellerOrg])).rows[0];
+  const row = (await client.query(`SELECT * FROM trade_orders WHERE id=$1 AND ((buyer_id=$2 AND buyer_organization_id IS NULL) OR organization_id=$3 OR (buyer_organization_id=$4 AND buyer_branch_id=ANY($5::text[]))) ${lock ? 'FOR UPDATE' : ''}`, [id, user.id, sellerOrg,user.workspace.kind==='workshop'?user.workspace.organizationId:null,user.workspace.kind==='workshop'?await allowedBranchIds(client,user,'workshop.purchase'):[]])).rows[0];
   if (!row) throw new TradingError('ORDER_NOT_FOUND', 404);
   if(user.workspace.kind==='store')await requireDocumentBranch(client,user,row.branch_id,'seller.orders');
   return row;
@@ -136,7 +137,7 @@ async function orderView(client: PoolClient, row: Record<string, unknown>) {
   const quotes = (await client.query('SELECT version,items,total_halalas,created_by_role,created_at FROM order_quotes WHERE order_id=$1 ORDER BY version', [row.id])).rows.map(q => ({ version: q.version as number, items: q.items as CartItem[], total: halalasToMoney(BigInt(q.total_halalas)), createdAt: q.created_at, createdByRole: q.created_by_role }));
   const history = (await client.query('SELECT id::text,action,actor_role AS "actorRole",version,reason,created_at AS "createdAt" FROM order_events WHERE order_id=$1 ORDER BY order_events.id', [row.id])).rows;
   const recipient = row.recipient_snapshot as { storeName: Texts; city: string };
-  return { id: row.id, buyerId: row.buyer_id, organizationId: row.organization_id, storeName: recipient.storeName, city: recipient.city, branchId:row.branch_id,branch:(row.recipient_snapshot as {branch?:PublicBranch}).branch??null, buyerName: row.buyer_name,
+  return { workshopContext:row.workshop_context??null,buyerOrganizationId:row.buyer_organization_id??null,buyerBranchId:row.buyer_branch_id??null,id: row.id, buyerId: row.buyer_id, organizationId: row.organization_id, storeName: recipient.storeName, city: recipient.city, branchId:row.branch_id,branch:(row.recipient_snapshot as {branch?:PublicBranch}).branch??null, buyerName: row.buyer_name,
     vehicle: row.vehicle_snapshot??null, contextMode: row.context_mode ?? (row.vehicle_snapshot ? 'vehicle' : 'legacy'), sourceRequestId: row.source_request_id ?? null, status: row.status, version: row.current_version, currency: 'SAR', fulfillment: 'pickup_to_agree', createdAt: row.created_at, updatedAt: row.updated_at,
     quote: quotes.find(q => q.version === row.current_version)!, quotes, history, demo: true, reserved: false, paid: false };
 }
@@ -178,13 +179,13 @@ export async function tradingRoute(request: Request, path: string[], deps: Depen
     // READ COMMITTED plus row locks serializes cart and order commands. No stock reservation is made.
     const user = await deps.currentUser(request, client, true);
     if (!user) throw new TradingError('AUTH_REQUIRED', 401);
-    const result = await dispatch(client, request.method, path, input, user, new URL(request.url).searchParams);
+    const result = await dispatchTrade(client, request.method, path, input, user, new URL(request.url).searchParams);
     await client.query('COMMIT');
     return result;
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
 }
-async function dispatch(client: PoolClient, method: string, path: string[], input: Record<string, unknown>, user: DemoUser, params: URLSearchParams): Promise<unknown> {
+export async function dispatchTrade(client: PoolClient, method: string, path: string[], input: Record<string, unknown>, user: DemoUser, params: URLSearchParams): Promise<unknown> {
   const view = params.get('view');
   if (path[0] === 'cart') {
     const currentVersion = await cartLock(client, user);
@@ -275,7 +276,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     if (sellerView && (!['owner', 'staff'].includes(user.role) || !user.organizationId)) throw new TradingError('FORBIDDEN', 403);
     const branchIds=sellerView?await documentBranchIds(client,user,'seller.orders'):null;
     const page = historyPage(params, `orders:${sellerView ? 'seller:'+user.organizationId+':'+branchIds!.join(',') : 'buyer:'+user.id}`, () => { throw new TradingError('INVALID_PAGINATION', 422); });
-    const rows = (await client.query(`SELECT *,${historyTimestamp} FROM trade_orders WHERE ${sellerView ? 'organization_id' : 'buyer_id'}=$1
+    const rows = (await client.query(`SELECT *,${historyTimestamp} FROM trade_orders WHERE ${sellerView ? 'organization_id' : 'buyer_id'}=$1 AND (${sellerView ? 'true' : 'buyer_organization_id IS NULL'})
       AND ($5::text[] IS NULL OR branch_id=ANY($5::text[])) AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::text)) ORDER BY created_at DESC,id DESC LIMIT $4 FOR SHARE`, [sellerView ? user.organizationId : user.id,page.at,page.id,page.limit+1,branchIds])).rows;
     const orders = [];
     for (const row of rows.slice(0,page.limit)) orders.push(await orderView(client, row));
@@ -344,7 +345,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     if (!['submitted', 'awaiting_customer'].includes(row.status)) throw new TradingError('ORDER_STATE_CONFLICT', 409);
     if (action === 'quote') {
       onlyKeys(input, ['expectedVersion', 'items','fitmentConfirmed']);
-      if(row.vehicle_snapshot && input.fitmentConfirmed!==true) throw new TradingError('QUOTE_FITMENT_ACK_REQUIRED',422);
+      if((row.vehicle_snapshot || row.workshop_context?.vehicleId) && input.fitmentConfirmed!==true) throw new TradingError('QUOTE_FITMENT_ACK_REQUIRED',422);
       const previous = (await client.query('SELECT items FROM order_quotes WHERE order_id=$1 AND version=$2', [row.id, row.current_version])).rows[0].items as CartItem[];
       if (!Array.isArray(input.items) || input.items.length !== previous.length) throw new TradingError('INVALID_QUOTE', 422);
       const supplied = new Map<string, { quantity: number; price: string }>();
@@ -370,7 +371,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
       newStatus = 'awaiting_customer';
     } else if (action === 'confirm') {
       onlyKeys(input, ['expectedVersion','fitmentConfirmed']);
-      if(row.vehicle_snapshot && input.fitmentConfirmed!==true) throw new TradingError('QUOTE_FITMENT_ACK_REQUIRED',422);
+      if((row.vehicle_snapshot || row.workshop_context?.vehicleId) && input.fitmentConfirmed!==true) throw new TradingError('QUOTE_FITMENT_ACK_REQUIRED',422);
       if (row.status !== 'submitted') throw new TradingError('CUSTOMER_ACCEPTANCE_REQUIRED', 409);
       newStatus = 'confirmed';
     } else {
@@ -380,7 +381,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     }
   } else if (action === 'accept' || action === 'cancel') {
     buyer(user);
-    if (row.buyer_id !== user.id) throw new TradingError('FORBIDDEN', 403);
+    if (user.workspace.kind==='workshop'?row.buyer_organization_id!==user.workspace.organizationId:row.buyer_id!==user.id||row.buyer_organization_id!==null) throw new TradingError('FORBIDDEN', 403);
     if (action === 'accept') {
       onlyKeys(input, ['expectedVersion']);
       if (row.status !== 'awaiting_customer') throw new TradingError('ORDER_STATE_CONFLICT', 409);
@@ -398,4 +399,14 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
   await client.query('UPDATE trade_orders SET status=$1,current_version=$2,updated_at=now() WHERE id=$3', [newStatus, nextVersion, row.id]);
   await event(client, row.id, user, ({ quote: 'quoted', confirm: 'confirmed', reject: 'rejected', accept: 'accepted', cancel: 'cancelled' } as Record<string, string>)[action], nextVersion, reason);
   return { order: await orderView(client, await getOrder(client, row.id, user)) };
+}
+
+/** Organizational procurement shares the existing quote, confirmation, cancellation and seller queue. */
+export async function createWorkshopOrder(client:PoolClient,user:DemoUser,input:{offerId:string;quantity:number;reviewedPrice:string;availabilityAcknowledged:boolean;context:Record<string,unknown>;branchId:string}){
+ const fresh=await offer(client,input.offerId);const count=quantity(input.quantity);minimumPurchase(fresh,count);available(fresh,count,input.availabilityAcknowledged);
+ if(fresh.price!==input.reviewedPrice)throw new TradingError('OFFER_CHANGED',409);
+ const item:CartItem={...fresh,...generalContext(),lineId:randomUUID(),quantity:count,availabilityAcknowledged:input.availabilityAcknowledged};
+ const id=randomUUID();
+ await client.query("INSERT INTO trade_orders(id,buyer_id,buyer_organization_id,buyer_branch_id,organization_id,buyer_name,recipient_snapshot,context_mode,branch_id,status,workshop_context) VALUES($1,$2,$3,$4,$5,$6,$7,'general',$8,'submitted',$9)",[id,user.id,user.workspace.organizationId,input.branchId,fresh.organizationId,user.workspace.name,{storeName:fresh.storeName,city:fresh.city,branch:fresh.branch},fresh.branchId,input.context]);
+ await addQuote(client,id,1,user,[item]);await event(client,id,user,'submitted',1);return orderView(client,await getOrder(client,id,user));
 }

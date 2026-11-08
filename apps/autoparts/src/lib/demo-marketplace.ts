@@ -1,7 +1,7 @@
 import {seedDemoImportExamples} from './demo-imports';
 import type {PoolClient} from 'pg';
 import {hashLocalPassword} from './local-auth';
-import {storeOwnerPermissions,storeStaffPermissions} from './workspaces';
+import {workshopOwnerPermissions,storeOwnerPermissions,storeStaffPermissions} from './workspaces';
 import {seedDemoWorkflows} from './demo-workflows';
 
 export const MARKETPLACE_VERSION='market-demo-v1';
@@ -70,14 +70,14 @@ export async function seedDemoMarketplace(db:PoolClient):Promise<void>{
    await db.query('INSERT INTO local_account_credentials(user_id,password_hash) VALUES($1,$2)',[user,passwordHash]);
    for(const activity of ['store','workshop']){
     const membership=`${user}-${activity}`;
-    await db.query(`INSERT INTO organization_memberships(id,user_id,organization_id,activity,role,permissions,branch_scope_configured) VALUES($1,$2,$3,$4,$5,$6,true)`,[membership,user,org,activity,role,permissions]);
+    await db.query(`INSERT INTO organization_memberships(id,user_id,organization_id,activity,role,permissions,branch_scope_configured) VALUES($1,$2,$3,$4,$5,$6,true)`,[membership,user,org,activity,role,activity==='workshop'&&role==='owner'?workshopOwnerPermissions:permissions]);
     if(role==='staff')await db.query('INSERT INTO membership_branch_grants(membership_id,organization_id,branch_id,permissions) VALUES($1,$2,$3,$4)',[membership,org,`${org}-branch-1`,permissions]);
    }
   }
   // Existing one-click personas can inspect representative organizations without new login.
   if(i<=3)for(const role of ['owner','staff'] as const)for(const activity of ['store','workshop']){
    const membership=`${org}-persona-${role}-${activity}`,permissions=role==='owner'?[...storeOwnerPermissions,'workshop.crm']:[...storeStaffPermissions,'workshop.crm'];
-   await db.query('INSERT INTO organization_memberships(id,user_id,organization_id,activity,role,permissions,branch_scope_configured) VALUES($1,$2,$3,$4,$5,$6,true)',[membership,`demo-${role}`,org,activity,role,permissions]);
+   await db.query('INSERT INTO organization_memberships(id,user_id,organization_id,activity,role,permissions,branch_scope_configured) VALUES($1,$2,$3,$4,$5,$6,true)',[membership,`demo-${role}`,org,activity,role,activity==='workshop'&&role==='owner'?workshopOwnerPermissions:permissions]);
    if(role==='staff')await db.query('INSERT INTO membership_branch_grants(membership_id,organization_id,branch_id,permissions) VALUES($1,$2,$3,$4)',[membership,org,`${org}-branch-1`,permissions]);
   }
   for(let j=0;j<demoProducts.length;j++){

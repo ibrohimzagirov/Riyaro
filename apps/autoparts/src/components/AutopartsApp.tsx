@@ -1,5 +1,4 @@
 'use client';
-import WorkshopWorkspace from './WorkshopWorkspace';
 import PhotoGallery from './PhotoGallery';
 import {navigationLinks,isMapPoint} from '@/lib/navigation-links';
 
@@ -9,6 +8,8 @@ import { ArrowDownUp, ArrowLeft, ArrowRight, Bookmark, Check, CheckCircle2, Chev
 import {matchesPartSearch} from '@/lib/search';
 import { normalizeSearch, translate, type Locale } from '@/lib/i18n';
 import { api, ApiError, readLocal, writeLocal, setApiWorkspace } from './client-api';
+import WorkshopCabinet from './WorkshopCabinet';
+import WorkshopStoreExtension from './WorkshopStoreExtension';
 import SellerWorkspace,{type SellerTab} from './SellerWorkspace';
 import {useNavigationHistory} from './useNavigationHistory';
 import GuestCartContinuation,{type GuestIntent} from './GuestCartContinuation';
@@ -251,7 +252,7 @@ export default function AutopartsApp() {
     catch(e){setError(e instanceof ApiError?e.code:'connectionError');}
     finally{setProfileBusy(false);}
   };
-  const finishRegistration=async(state?:WorkspaceState)=>{setProfileBusy(true);setQuery('');setQueryInput('');setBrand('');clearWorkspaceView();try{await load(state?.active.organizationId?'branches':'home');}finally{setProfileBusy(false);}};
+  const finishRegistration=async(state?:WorkspaceState)=>{setProfileBusy(true);setQuery('');setQueryInput('');setBrand('');clearWorkspaceView();try{await load(state?.active.kind==='workshop'?'organization':state?.active.organizationId?'branches':'home');}finally{setProfileBusy(false);}};
   const startRegistration=(kind?:Participant)=>{setRegistrationKind(kind);setProfilesOpen(false);setView('register');};
   const restoreNavigation=async(next:NavigationState)=>{
     setView(next.view);setQuery(next.query);setQueryInput(next.query);setBrand(next.brand);setCategory(next.category);setStockOnly(next.stockOnly);setSort('priceLow');setPublicBranchId(next.publicBranchId??null);setPublicOfferId(next.publicOfferId??null);setReturnView(next.returnView==='saved'?'saved':'catalog');setDetailOfferId(next.detailOfferId??next.publicOfferId??null);setRequestedQuantity(next.requestedQuantity??1);setQuantityInput(String(next.requestedQuantity??1));setCondition(next.condition??'');setPartKind(next.partKind??'');setSellerTab(next.sellerTab as SellerTab);
@@ -277,7 +278,7 @@ export default function AutopartsApp() {
       <div className="header-actions">{!workArea&&view!=='register'&&<button className={`header-cart ${view==='cart'?'active':''}`} aria-label={`${t('cart')} · ${cart?.items.length??0}`} onClick={()=>go('cart')}><ShoppingBag size={21}/>{Boolean(cart?.items.length)&&<span>{formatNumber(cart!.items.length,locale)}</span>}</button>}<div className="language-switch" aria-label={t('teamLanguage')}><button lang="ar" onClick={()=>setLocale('ar')} aria-pressed={locale==='ar'}>عربي</button><span/><button lang="en" onClick={()=>setLocale('en')} aria-pressed={locale==='en'}>EN</button><span/><button lang="ru" title={t('teamPreview')} aria-label={t('teamPreview')+' · RU'} onClick={()=>setLocale('ru')} aria-pressed={locale==='ru'}>RU</button></div><button className="account-button" disabled={cartBusy||profileBusy||messagingBusy} aria-label={wn.account} onClick={()=>setProfilesOpen(true)}><UserRound size={18}/><span>{data?.user ? data.user.name : wn.register}</span><ChevronDown size={14}/></button></div>
     </div></header>
     {!workArea&&!['register','login'].includes(view)&&<nav className="mobile-nav buyer-nav" aria-label={t('catalog')}><button onClick={()=>go('catalog')} className={view==='catalog'?'active':''}><Search size={18}/>{b('searchNav')}</button><button onClick={()=>openGarage(false)}><CarFront size={18}/>{b('vehiclesNav')}</button><button onClick={()=>go('saved')} className={view==='saved'?'active':''}><Bookmark size={18}/>{t('saved')}</button><button onClick={()=>go('orders')} className={['orders','messages','fitment'].includes(view)?'active':''}><FileText size={18}/>{b('ordersTab')}{hasUnread&&<span className="reply-dot" aria-label={t('unreadMessages')}/>}</button></nav>}
-    {data?.user&&<div className="workspace-scope-bar content-width"><div><small>{wn[activeWorkspace?.kind??'personal']}</small>{activeWorkspace?.organizationId&&<strong>{scopeName}</strong>}</div><div className="workspace-scope-actions">{workspaceState&&activeWorkspace?.organizationId&&<><BranchSelector locale={locale} state={workspaceState} busy={profileBusy||cartBusy||messagingBusy} onChange={id=>void switchBranch(id)}/><button className="text-button" disabled={profileBusy} onClick={()=>setView('branches')}>{branchEntryText[locale]}</button></>}{activeWorkspace?.organizationId&&!activeWorkspace.organizationId.startsWith('demo-')&&<button disabled={profileBusy} className="text-button" onClick={()=>setView('organization')}>{wn.settings}</button>}<button disabled={profileBusy||cartBusy||messagingBusy} className="secondary-button" onClick={()=>setProfilesOpen(true)}>{wn.switch}<ChevronDown size={16}/></button></div></div>}
+    {data?.user&&<div className="workspace-scope-bar content-width"><div><small>{wn[activeWorkspace?.kind??'personal']}</small>{activeWorkspace?.organizationId&&<strong>{scopeName}</strong>}</div><div className="workspace-scope-actions">{workspaceState&&activeWorkspace?.organizationId&&<><BranchSelector locale={locale} state={workspaceState} busy={profileBusy||cartBusy||messagingBusy} onChange={id=>void switchBranch(id)}/><button className="text-button" disabled={profileBusy} onClick={()=>setView('branches')}>{branchEntryText[locale]}</button></>}{activeWorkspace?.organizationId&&!activeWorkspace.organizationId.startsWith('demo-')&&<button disabled={profileBusy} className="text-button" onClick={()=>setView('organization')}>{activeWorkspace?.kind==='workshop'?wn.workshop:wn.settings}</button>}<button disabled={profileBusy||cartBusy||messagingBusy} className="secondary-button" onClick={()=>setProfilesOpen(true)}>{wn.switch}<ChevronDown size={16}/></button></div></div>}
     <main>
       {profileBusy?<div className="content-width loading-state" role="status">{t('profileBusy')}</div>:<>
       {(activeWorkspace?.accessLost||activeWorkspace?.branchAccessLost)&&<div className="content-width error-box" role="alert">{activeWorkspace?.branchAccessLost?t('BRANCH_ACCESS_REVOKED'):wn.lost}<button onClick={()=>setProfilesOpen(true)}>{wn.switch}</button></div>}
@@ -286,8 +287,11 @@ export default function AutopartsApp() {
       {view==='login'&&<LoginWorkspace locale={locale} onComplete={finishRegistration} onRegister={()=>startRegistration()} onCancel={()=>setView('catalog')}/>}
       {view==='branches'&&workspaceState&&activeWorkspace?.organizationId&&<BranchWorkspace key={accountKey} locale={locale} state={workspaceState} onRefresh={()=>load()} onBack={()=>setView(workspaceHome(data?.user??null))}/>}
       {view==='register'&&<RegistrationWorkspace key={accountId} locale={locale} user={data?.user??null} initialKind={registrationKind} onComplete={finishRegistration} onCancel={()=>{if(guestIntent){setQuery(guestIntent.query);setQueryInput(guestIntent.query);saveGuestIntent(null);setView('catalog');}else setView(workspaceHome(data?.user??null));}}/>}
-      {view==='workshop'&&<WorkshopWorkspace key={accountKey} locale={locale} branchSelected={!!activeWorkspace?.selectedBranchId} onSearch={value=>{setQuery(value);setQueryInput(value);setView('catalog');}}/>}
-      {view==='organization'&&<OrganizationWorkspace key={accountKey} locale={locale} onChanged={()=>load()} onBrowseParts={()=>setView('catalog')} onBackToPersonal={()=>void switchWorkspace('personal')} onOpenStore={sellerArea&&activeWorkspace?.status==='active'?()=>setView('store'):undefined}/>}
+
+      {['workshop','organization'].includes(view)&&activeWorkspace?.kind==='workshop'&&workspaceState&&<WorkshopCabinet key={accountKey} locale={locale} state={workspaceState} onChanged={()=>load()} onTeam={()=>setView('branches')} onPersonal={()=>void switchWorkspace('personal')}/>}
+      {view==='organization'&&activeWorkspace?.kind!=='workshop'&&<OrganizationWorkspace key={accountKey} locale={locale} onChanged={()=>load()} onBrowseParts={()=>setView('catalog')} onBackToPersonal={()=>void switchWorkspace('personal')} onOpenStore={sellerArea&&activeWorkspace?.status==='active'?()=>setView('store'):undefined}/>}
+      {activeWorkspace?.kind==='store'&&['store','organization'].includes(view)&&<WorkshopStoreExtension key={accountKey} locale={locale} permissions={activeWorkspace.permissions}/>}
+
       {view==='reviews'&&<OperatorReviewWorkspace locale={locale} onChanged={()=>load()}/>}
       {workArea&&view==='catalog'&&<div className="content-width organization-search-notice"><p>{wn.browseOnly}</p><button className="secondary-button" onClick={()=>void switchWorkspace('personal')}>{wn.personalAction}</button><button className="text-button" onClick={()=>setView(workspaceHome(data?.user??null))}>{wn.back}</button></div>}
 
