@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import './hig.css';
 export const metadata: Metadata = {
   title: 'NurTech Autoparts | نور تك لقطع الغيار',
   description: 'بحث ومقارنة قطع الغيار — نسخة محلية تجريبية',
