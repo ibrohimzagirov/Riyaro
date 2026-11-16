@@ -102,6 +102,8 @@ export async function migrateAndSeed(): Promise<void> {
     for(const table of ['offers','trade_orders','fitment_requests'])await client.query(`UPDATE ${table} t SET branch_id=b.id FROM organization_branches b WHERE t.branch_id IS NULL AND b.organization_id=t.organization_id AND b.is_primary`);
     const {seedDemoMarketplace}=await import('./demo-marketplace');
     await seedDemoMarketplace(client);
+    const {seedDemoWorkshop}=await import('./demo-workshop');
+    await seedDemoWorkshop(client);
     await client.query('COMMIT');
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }

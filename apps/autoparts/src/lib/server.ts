@@ -1,3 +1,4 @@
+import {DEMO_WORKSHOP_USER,DEMO_WORKSHOP_MEMBERSHIP} from './demo-workshop';
 import {workshopRoute} from './workshop';
 import {workshopPartnersRoute} from './workshop-partners';
 import {actor as workshopActor,need as workshopNeed} from './workshop-common';
@@ -287,13 +288,13 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
     }
     if (route === 'session' && request.method === 'POST') {
       const input = await body(request);
-      const personas = { buyer: 'demo-buyer', owner: 'demo-owner', staff: 'demo-staff', operator: 'demo-operator', workshop: 'market-demo-001-owner' } as const;
+      const personas = { buyer: 'demo-buyer', owner: 'demo-owner', staff: 'demo-staff', operator: 'demo-operator', workshop: DEMO_WORKSHOP_USER } as const;
       if (typeof input.persona !== 'string' || !Object.hasOwn(personas, input.persona)) throw new ApiError('INVALID_PERSONA');
       const id = personas[input.persona as keyof typeof personas];
       const user = (await pool.query('SELECT id,name,role,organization_id AS "organizationId" FROM demo_users WHERE id=$1 AND enabled=true', [id])).rows[0];
       if (!user) throw new ApiError('ACCOUNT_DISABLED', 403);
       const marketplace=Boolean((await pool.query("SELECT 1 FROM audit_events WHERE id='market-demo-v1'")).rowCount);
-      const workspaceKey=input.persona==='workshop'?'market-demo-001-owner-workshop':marketplace&&input.persona==='owner'?'market-demo-001-persona-owner-store':marketplace&&input.persona==='staff'?'market-demo-001-persona-staff-store':input.persona==='operator'?'operator':input.persona==='owner'?'membership-demo-owner':input.persona==='staff'?'membership-demo-staff':'personal';
+      const workspaceKey=input.persona==='workshop'?DEMO_WORKSHOP_MEMBERSHIP:marketplace&&input.persona==='owner'?'market-demo-001-persona-owner-store':marketplace&&input.persona==='staff'?'market-demo-001-persona-staff-store':input.persona==='operator'?'operator':input.persona==='owner'?'membership-demo-owner':input.persona==='staff'?'membership-demo-staff':'personal';
       return await establishSession(request,user.id,workspaceKey);
     }
     if (route === 'session' && request.method === 'DELETE') {

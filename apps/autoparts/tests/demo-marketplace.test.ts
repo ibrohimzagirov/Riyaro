@@ -59,3 +59,45 @@ test('normally registered workshop permission can create and read jobs without s
  const registered=await call('','POST','registration',{participant:'workshop',name:'Workshop permission QA',loginContact:randomUUID()+'@example.invalid',password:'Test1234',idempotencyKey:randomUUID(),organization:{name:'Synthetic workshop QA',city:'Riyadh',workPhone:'0500000000',branch:{name:'Main',pickupAvailable:false}}});ok(registered);
  try{const jobs=await call(registered.cookie,'GET','workshop/jobs');ok(jobs);assert.deepEqual(jobs.data.jobs,[]);const created=await call(registered.cookie,'POST','workshop/jobs',{customerName:'QA',vehicleLabel:'QA car',service:'Diagnosis',scheduledAt:new Date().toISOString()});ok(created);await pool.query('DELETE FROM workshop_jobs WHERE id=$1',[created.data.job.id]);}finally{const identity=await call(registered.cookie,'GET','bootstrap');const id=identity.data.user.id,org=identity.data.user.workspace.organizationId;await pool.query('DELETE FROM organization_events WHERE organization_id=$1',[org]);await pool.query('DELETE FROM audit_events WHERE organization_id=$1',[org]);await pool.query('DELETE FROM onboarding_requests WHERE user_id=$1',[id]);await pool.query('DELETE FROM sessions WHERE user_id=$1',[id]);await pool.query('DELETE FROM store_drafts WHERE organization_id=$1',[org]);await pool.query('DELETE FROM connectors WHERE organization_id=$1',[org]);await pool.query('UPDATE organizations SET created_by=NULL WHERE id=$1',[org]);await pool.query('DELETE FROM organizations WHERE id=$1',[org]);await pool.query('DELETE FROM demo_users WHERE id=$1',[id]);}
 });
+
+test('workshop CRM demo links clients, vehicles, visits, purchases and partner reconciliation',async()=>{
+ const workshop=await call('','POST','session',{persona:'workshop'});ok(workshop);
+ const cabinet=await call(workshop.cookie,'GET','workshop');ok(cabinet);
+ const records=cabinet.data.records;
+ for(const [kind,count] of [['customer',4],['vehicle',5],['visit',5],['service',5],['need',5],['file',1]])assert.equal(records.filter((r:any)=>r.kind===kind).length,count);
+ for(const vehicle of records.filter((r:any)=>r.kind==='vehicle'))assert.ok(records.some((r:any)=>r.kind==='customer'&&r.id===vehicle.data.customerId));
+ const purchases=await call(workshop.cookie,'GET','workshop-trade');ok(purchases);assert.equal(purchases.data.orders.length,5);
+ assert.deepEqual([...new Set(purchases.data.orders.map((o:any)=>o.status))].sort(),['awaiting_customer','confirmed','submitted']);
+ const owner=await call('','POST','session',{persona:'owner'});ok(owner);
+ const sellerDashboard=await call(owner.cookie,'GET','seller/dashboard');ok(sellerDashboard);
+ for(const order of purchases.data.orders){
+  const queued=sellerDashboard.data.queue.find((item:any)=>item.id===order.id);
+  assert.equal(queued.vehicle.nickname,order.context.description);
+  assert.equal(queued.vehicle.vinLast4,order.context.vin.slice(-4));
+  assert.deepEqual(Object.keys(queued.vehicle).sort(),['nickname','vinLast4']);
+  assert.ok(records.some((r:any)=>r.id===order.context.vehicleId));
+  ok(await call(owner.cookie,'GET','orders/'+order.id));
+  const messages=await call(workshop.cookie,'GET',`workshop-messages/${order.id}?context=buyer`);ok(messages);assert.equal(messages.data.messages.length,2);
+ }
+ const partners=await call(workshop.cookie,'GET','workshop-partners/demo-cabinet-partnership');ok(partners);
+ assert.equal(partners.data.ledger.lines.length,2);
+ assert.ok(partners.data.ledger.lines.some((l:any)=>l.payable==='1.50'));
+ assert.ok(partners.data.ledger.lines.some((l:any)=>l.payable==='3.00'));
+ const buyer=await call('','POST','session',{persona:'buyer'});ok(buyer);
+ assert.equal((await call(buyer.cookie,'GET','workshop/records/demo-cabinet-vehicle-1')).status,403);
+ assert.equal((await call(buyer.cookie,'GET','orders/'+purchases.data.orders[0].id)).status,404);
+});
+
+test('workshop seed preserves edits, disabled accounts and original commercial history on repeated setup',async()=>{
+ const {seedDemoWorkshop}=await import('../src/lib/demo-workshop');const db=await pool.connect();
+ try{
+  await db.query('BEGIN');
+  const count=(await db.query("SELECT count(*)::int n FROM trade_orders WHERE buyer_organization_id='demo-workshop'")).rows[0].n;
+  await db.query("UPDATE workshop_records SET data=jsonb_set(data,'{description}','\"My edited demo car\"') WHERE id='demo-cabinet-vehicle-1'");
+  await db.query("UPDATE demo_users SET enabled=false WHERE id='demo-workshop-owner'");
+  await seedDemoWorkshop(db);
+  assert.equal((await db.query("SELECT data->>'description' value FROM workshop_records WHERE id='demo-cabinet-vehicle-1'")).rows[0].value,'My edited demo car');
+  assert.equal((await db.query("SELECT enabled FROM demo_users WHERE id='demo-workshop-owner'")).rows[0].enabled,false);
+  assert.equal((await db.query("SELECT count(*)::int n FROM trade_orders WHERE buyer_organization_id='demo-workshop'")).rows[0].n,count);
+ }finally{await db.query('ROLLBACK');db.release();}
+});
