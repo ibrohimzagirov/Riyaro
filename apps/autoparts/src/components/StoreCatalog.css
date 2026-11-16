@@ -1,0 +1,42 @@
+/* Store work screens share one content grid. Native selects retain keyboard and
+   touch behavior; only their closed appearance is styled consistently. */
+.native-app.store-mode .store-branch-context{padding-block:18px 6px}
+.native-app.store-mode .store-branch-context .branch-selector--compact{display:flex;align-items:center;gap:14px;width:min(100%,520px);max-width:none;padding:12px 16px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--white);box-shadow:none}
+.native-app.store-mode .branch-selector--compact>svg{display:block;width:22px;height:22px;color:var(--green)}
+.native-app.store-mode .branch-selector--compact>div{flex:1;min-width:0}
+.native-app.store-mode .branch-selector--compact label{display:block;margin:0;font-size:12px;line-height:1.5;font-weight:600;color:var(--muted)}
+.native-app.store-mode .branch-select-control{position:relative;display:block}
+.native-app.store-mode .branch-select-control>svg{position:absolute;inset-inline-end:0;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted)}
+.native-app.store-mode .branch-selector--compact select{appearance:none;-webkit-appearance:none;display:block;width:100%;max-width:100%;min-width:0;min-height:44px;margin:0;padding:7px 28px 7px 0;padding-inline-start:0;padding-inline-end:28px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:16px;font-weight:600;line-height:1.5;cursor:pointer;text-overflow:ellipsis}
+.native-app.store-mode .branch-selector--compact small{display:block;margin:0;color:var(--muted);font-size:12px;line-height:1.5}
+.native-app.store-mode .branch-selector--compact select:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.native-app.store-mode .branch-selector--compact select:disabled{cursor:wait;opacity:.55}
+.native-app.store-mode .buyer-search-intro{padding-block:26px 20px;background:transparent;color:var(--ink)}
+.native-app.store-mode .buyer-search-intro>.content-width{max-width:1400px}
+.native-app.store-mode .buyer-search-heading{align-items:flex-start;text-align:start;gap:0;margin-bottom:20px}
+.native-app.store-mode .buyer-search-heading h1{max-width:none;font-size:clamp(26px,2.5vw,36px);line-height:1.2;margin:0 0 10px;letter-spacing:-.035em}
+.native-app.store-mode .buyer-search-heading p{display:block;max-width:none;margin:0;color:var(--muted);font-size:15px;line-height:1.6}
+.native-app.store-mode .buyer-search-form{max-width:none;width:100%;margin:0}
+.native-app.store-mode .catalog-section{padding-block-start:20px}
+.native-app.store-mode .catalog-section .section-heading{align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.native-app.store-mode .results-area{min-width:0}
+.native-app.store-mode .results-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.native-app.store-mode .applied-filters{min-width:0;flex:1 1 220px;display:flex;flex-wrap:wrap;gap:8px}
+.native-app.store-mode .sort-control{flex:0 0 auto;min-height:44px;display:inline-flex;align-items:center;gap:8px}
+.native-app.store-mode .purchase-controls{display:grid;grid-template-columns:minmax(100px,.65fr) repeat(2,minmax(0,1fr));align-items:end;gap:16px;padding:18px;margin-block:16px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--white)}
+.native-app.store-mode .purchase-controls label{position:relative;display:grid;gap:8px;min-width:0;margin:0;font-size:13px;line-height:1.5;color:var(--muted)}
+.native-app.store-mode .purchase-controls input,.native-app.store-mode .purchase-controls select{box-sizing:border-box;display:block;min-width:0;width:100%;min-height:48px;margin:0;padding:11px 14px;border:1px solid var(--control-border);border-radius:12px;font-size:16px;line-height:1.5;color:var(--ink);background:var(--white)}
+.native-app.store-mode .purchase-controls select{appearance:none;-webkit-appearance:none;padding-inline-end:36px;cursor:pointer}
+.native-app.store-mode .purchase-controls label:has(select)::after{content:'';position:absolute;inset-inline-end:16px;bottom:21px;width:7px;height:7px;border-inline-end:2px solid var(--muted);border-block-end:2px solid var(--muted);transform:rotate(45deg);pointer-events:none}
+.native-app.store-mode[dir=rtl] .purchase-controls label:has(select)::after{transform:rotate(-45deg)}
+.native-app.store-mode .filter-panel .checkbox-label{display:flex;align-items:center;gap:10px;min-height:44px;line-height:1.5}
+.native-app.store-mode .filter-panel input[type=checkbox]{flex:0 0 18px;width:18px;height:18px;margin:0;accent-color:var(--green)}
+@media(max-width:600px){
+ .native-app.store-mode .store-branch-context{padding-block:12px 4px}
+ .native-app.store-mode .store-branch-context .branch-selector--compact{width:100%;padding:10px 12px;gap:10px}
+ .native-app.store-mode .buyer-search-intro{padding-block:22px 16px}
+ .native-app.store-mode .buyer-search-heading{margin-bottom:16px}
+ .native-app.store-mode .purchase-controls{grid-template-columns:minmax(0,1fr);gap:14px;padding:14px}
+ .native-app.store-mode .applied-filters{flex-basis:100%}
+ .native-app.store-mode .sort-control{font-size:13px}
+}

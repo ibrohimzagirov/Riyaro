@@ -25,6 +25,7 @@ import {purchaseCopy} from '@/lib/purchase-copy';
 import type {PurchaseTerms} from '@/lib/price-order';
 import type {OfferPurchaseMetadata} from '@/lib/offer-purchase';
 import './Purchase.css';
+import './StoreCatalog.css';
 import type {NavigationState,AppView} from '@/lib/navigation-state';
 import BranchWorkspace,{BranchSelector,InvitationInbox} from './BranchWorkspace';
 import LoginWorkspace from './LoginWorkspace';
@@ -294,7 +295,7 @@ export default function AutopartsApp() {
   const scopeName=activeWorkspace?.organizationId?data?.organizations.find(o=>o.id===activeWorkspace.organizationId)?.name[locale]??activeWorkspace.name:activeWorkspace?.name;
   const positiveFitment=(offer:Offer)=>!activeVehicle||['source_confirmed','seller_confirmed'].includes(offer.fitment?.status??'');
   const requestCheck=(store:CheckStore,part=query)=>{if(!eligibleVehicleOwner){setProfilesOpen(true);return;}setCheckQuery(part);setCheckStore(store);setCheckSent(false);};
-  return <div className={`app-shell buyer-update native-app ${workArea?'seller-mode':''}`} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+  return <div className={`app-shell buyer-update native-app ${workArea?'seller-mode':''} ${sellerArea?'store-mode':''}`} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
     <div className="demo-strip"><span className="demo-dot"/><strong>{t('demo')}</strong><span>{t('demoNote')}</span></div>
     <a className="skip-link" href="#main-content">{locale==='ar'?'انتقل إلى المحتوى':locale==='ru'?'Перейти к содержимому':'Skip to content'}</a>
     <header className="site-header"><div className="header-inner"><button className="brand" onClick={()=>go('catalog')} aria-label={locale==='ar'?'غيارو':'Ghiyaro'}><Mark/><span><b>{locale==='ar'?'غيارو':'Ghiyaro'}<span className="brand-period">.</span></b><small>{locale==='ar'?'من NurTech':locale==='ru'?'от NurTech':'by NurTech'}</small></span></button>
@@ -317,7 +318,7 @@ export default function AutopartsApp() {
       {sellerArea&&view==='partners'&&<WorkshopStoreExtension key={`store-partners-${accountKey}`} locale={locale} permissions={activeWorkspace.permissions}/>}
 
       {view==='reviews'&&<OperatorReviewWorkspace locale={locale} onChanged={()=>load()}/>}
-      {workArea&&view==='catalog'&&<div className="content-width organization-search-notice"><p>{sellerArea?desk.searchHint:wn.browseOnly}</p><button className="secondary-button" onClick={()=>void switchWorkspace('personal')}>{wn.personalAction}</button><button className="text-button" onClick={()=>setView(workspaceHome(data?.user??null))}>{wn.back}</button></div>}
+      {workArea&&!sellerArea&&view==='catalog'&&<div className="content-width organization-search-notice"><p>{wn.browseOnly}</p><button className="secondary-button" onClick={()=>void switchWorkspace('personal')}>{wn.personalAction}</button><button className="text-button" onClick={()=>setView(workspaceHome(data?.user??null))}>{wn.back}</button></div>}
 
       {sellerArea&&(storeArea==='messages'||storeArea==='settings')&&<StoreSectionNavigation locale={locale} section={storeArea} view={view} tab={sellerTab} messageMode={messageMode} onTab={openStoreTab} onView={go} onMessages={mode=>{setMessageMode(mode);setMessageTarget(null);setProductTarget(null);go('messages');}}/>}
       {!workArea&&['orders','messages','fitment'].includes(view)&&<nav className="content-width buyer-request-hub" aria-label={b('contactHub')}><button className={view==='orders'?'active':''} onClick={()=>go('orders')}><FileText size={18}/>{b('ordersTab')}</button><button className={view==='messages'?'active':''} onClick={()=>{setMessageTarget(null);go('messages');}}><MessageSquare size={18}/>{b('messagesTab')}{hasUnread&&<span className="reply-dot" aria-label={t('unreadMessages')}/>}</button><button className={view==='fitment'?'active':''} onClick={()=>go('fitment')}><ClipboardCheck size={18}/>{b('checksTab')}</button></nav>}

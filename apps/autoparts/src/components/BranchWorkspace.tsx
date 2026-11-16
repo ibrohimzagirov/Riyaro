@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Archive, Building2, Check, CheckCircle2, ChevronLeft, Clock3, LockKeyhole, MapPin, Plus, RefreshCw, Settings2, ShieldCheck, Store, UserPlus, UsersRound, Warehouse } from 'lucide-react';
+import { Archive, Building2, Check, CheckCircle2, ChevronDown, ChevronLeft, Clock3, LockKeyhole, MapPin, Plus, RefreshCw, Settings2, ShieldCheck, Store, UserPlus, UsersRound, Warehouse } from 'lucide-react';
 import type { Locale } from '@/lib/i18n';
 import { formatDate } from '@/lib/format';
 import type { WorkspaceState } from '@/lib/workspace-types';
@@ -59,7 +59,7 @@ export function BranchSelector({ locale, state, busy = false, compact = false, o
   const c: Copy = key => branchCopy(locale, key); const id = useId();
   if (!state.active.organizationId) return null;
   const branches = state.active.branches ?? [];
-  return <div className="branch-selector" dir={locale === 'ar' ? 'rtl' : 'ltr'}><MapPin size={19} /><div><label htmlFor={id}>{c('branch')}{!compact&&<> · <span dir="auto">{state.active.name}</span></>}</label><select id={id} disabled={busy || !branches.length} value={state.active.selectedBranchId ?? ''} onChange={event => onChange(event.target.value || null)}><option value="">{c('network')}</option>{branches.filter(branch => branch.status !== 'archived' || branch.id === state.active.selectedBranchId).map(branch => <option key={branch.id} value={branch.id}>{branch.name} · {branch.city}{branch.status === 'active' ? '' : ` · ${c(branch.status)}`}</option>)}</select><small>{c(state.active.selectedBranchId ? 'branchHint' : 'networkHint')}</small></div></div>;
+  return <div className={`branch-selector ${compact?'branch-selector--compact':''}`} dir={locale === 'ar' ? 'rtl' : 'ltr'}><MapPin size={19} /><div><label htmlFor={id}>{c('branch')}{!compact&&<> · <span dir="auto">{state.active.name}</span></>}</label><span className="branch-select-control"><select id={id} aria-describedby={`${id}-scope`} disabled={busy || !branches.length} value={state.active.selectedBranchId ?? ''} onChange={event => onChange(event.target.value || null)}><option value="">{c('network')}</option>{branches.filter(branch => branch.status !== 'archived' || branch.id === state.active.selectedBranchId).map(branch => <option key={branch.id} value={branch.id}>{branch.name} · {branch.city}{branch.status === 'active' ? '' : ` · ${c(branch.status)}`}</option>)}</select>{compact&&<ChevronDown size={18} aria-hidden="true"/>}</span><small id={`${id}-scope`}>{c(state.active.selectedBranchId ? 'branchHint' : 'networkHint')}</small></div></div>;
 }
 
 function BranchEditor({ locale, branch, canManage, canManageLifecycle, onSaved, onRefresh, onCancel }: { locale: Locale; branch?: BranchSummary; canManage: boolean; canManageLifecycle: boolean; onSaved: (notice?: BranchCopyKey) => Promise<void>; onRefresh: () => Promise<void>; onCancel: () => void }) {
