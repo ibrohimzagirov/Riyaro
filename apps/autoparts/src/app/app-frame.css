@@ -5,3 +5,13 @@
 /* Approved Ghiyaro outline mark; never mirror the letter in RTL. */
 .native-app .ghiyaro-mark{display:block;flex-shrink:0;width:44px;height:44px;transform:none}.native-app .ghiyaro-mark.small{width:32px;height:32px}.app-navigation-brand img{flex-shrink:0;border-radius:11px}
 @media(max-width:480px){.native-app .ghiyaro-mark{width:36px;height:36px}}
+
+/* Keep sidebar labels on one text rail, including wrapped and RTL labels. */
+@media (min-width:1100px){
+ html .native-app .app-navigation button{min-height:64px;text-align:start;align-items:center}
+ html .native-app .app-navigation button>svg{flex:0 0 21px;width:21px;height:21px}
+ html .native-app .app-navigation button>span{flex:1;min-width:0;text-align:start;line-height:1.4;overflow-wrap:anywhere}
+}
+html .native-app .app-navigation-more>div>button{text-align:start}
+html .native-app .app-navigation-more>div>button>svg{flex:0 0 21px;width:21px;height:21px}
+html .native-app .app-navigation-more>div>button>span{flex:1;min-width:0;text-align:start;line-height:1.4;overflow-wrap:anywhere}
