@@ -1,0 +1,63 @@
+html .native-app .seller-orders-page{padding-block:24px 40px}
+html .native-app .seller-order-page{max-width:1040px;margin-inline:auto}
+html .native-app .order-sheet-back{min-height:44px;margin-bottom:12px;display:inline-flex;align-items:center;gap:8px}
+html .native-app .seller-order-sheet{border:1px solid var(--line);border-radius:22px;padding:clamp(18px,3vw,32px);background:var(--white)}
+html .native-app .order-sheet-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding-bottom:24px;border-bottom:1px solid var(--line)}
+html .native-app .order-sheet-heading h1{font-size:clamp(24px,3vw,32px);margin-block:6px 10px;line-height:1.2}
+html .native-app .order-sheet-heading p,html .native-app .order-sheet-heading time{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+html .native-app .order-sheet-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 32px;margin-block:24px}
+html .native-app .order-sheet-facts div{min-width:0}
+html .native-app .order-sheet-facts dt{font-size:12px;color:var(--muted);margin-bottom:7px}
+html .native-app .order-sheet-facts dd{margin:0;font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+html .native-app .order-sheet-facts small{display:block;color:var(--muted);font-size:12px}
+html .native-app .order-sheet-items{padding-block:24px;border-block:1px solid var(--line)}
+html .native-app .order-sheet-items h2{font-size:19px;margin-bottom:16px}
+html .native-app .seller-order-sheet .terms-list{padding:0}
+html .native-app .seller-order-sheet .terms-row{padding:18px 0;gap:16px}
+html .native-app .seller-order-sheet .terms-part strong{font-size:16px}
+html .native-app .seller-order-sheet .trade-comparison{font-size:12px;line-height:1.6}
+html .native-app .seller-order-sheet .terms-total{padding-inline:0;border-bottom:0}
+html .native-app .order-stock-note{margin-top:12px;font-size:12px;color:var(--muted)}
+html .native-app .order-stock-note summary,html .native-app .order-sheet-history>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;gap:8px}
+html .native-app .order-stock-note summary::after,html .native-app .order-sheet-history>summary::after{content:'+';margin-inline-start:auto}
+html .native-app .order-stock-note[open] summary::after,html .native-app .order-sheet-history[open]>summary::after{content:'−'}
+html .native-app .order-pickup{padding-block:20px;font-size:14px;line-height:1.6;color:var(--muted)}
+html .native-app .order-pickup p:first-child{font-weight:600;color:var(--ink)}
+html .native-app .order-pickup p+p{margin-top:8px}
+html .native-app .order-sheet-actions{display:flex;gap:10px;flex-wrap:wrap}
+html .native-app .order-sheet-actions>button{min-height:48px;white-space:normal}
+html .native-app .order-edit-terms{min-height:44px;margin-top:8px;font-size:13px}
+html .native-app .order-sheet-history{border-top:1px solid var(--line);margin-top:24px;padding-top:8px;font-size:13px;color:var(--muted)}
+html .native-app .order-sheet-history li{padding:12px 0}
+html .native-app .order-sheet-history time{display:block;margin-top:6px;font-size:12px}
+html .native-app .order-preparation{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
+html .native-app .order-preparation strong{display:flex;align-items:center;gap:8px}
+html .native-app .order-cancelled-sheet{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;min-height:65dvh;text-align:center;padding:32px;border:1px solid var(--line);border-radius:22px;background:var(--white)}
+html .native-app .order-cancelled-sheet h1{font-size:clamp(28px,4vw,44px)}
+html .native-app .order-cancelled-sheet p{max-width:60ch;overflow-wrap:anywhere;color:var(--muted)}
+html .native-app[dir=rtl] .order-sheet-back .flip-rtl{transform:scaleX(-1)}
+@media(max-width:600px){
+ html .native-app .order-sheet-heading{flex-direction:column;padding-bottom:18px;gap:10px}
+ html .native-app .order-sheet-facts{gap:18px;grid-template-columns:minmax(0,1fr)}
+ html .native-app .order-sheet-actions{display:grid;grid-template-columns:minmax(0,1fr)}
+ html .native-app .order-sheet-actions>button{width:100%}
+ html .native-app .order-preparation{flex-direction:column;align-items:stretch}
+ html .native-app .seller-order-sheet .terms-row{grid-template-columns:repeat(3,minmax(0,1fr))}
+ html .native-app .seller-order-sheet .terms-part{grid-column:1/-1}
+ html .native-app .seller-order-sheet .terms-value{min-width:0}
+ html .native-app .seller-order-sheet .trade-money{font-size:16px;overflow-wrap:anywhere;white-space:normal}
+}
+html .native-app .seller-order-sheet .fitment-quote-note{padding:0;margin-top:10px;background:none;border:0;font-size:12px;line-height:1.5;color:var(--muted)}
+html .native-app .seller-orders-list .seller-work-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 24px;padding:20px}
+html .native-app .seller-orders-list .seller-work-card>header{grid-column:1;grid-row:1;align-items:center}
+html .native-app .seller-orders-list .seller-work-card>p{grid-column:1;margin:0;font-size:13px}
+html .native-app .seller-orders-list .seller-work-card .seller-vehicle{padding:0;background:none}
+html .native-app .seller-orders-list .seller-work-card .seller-actions{grid-column:2;grid-row:2/5;align-self:center;margin:0}
+html .native-app .seller-orders-list .seller-work-card .seller-amount{grid-column:2;grid-row:1;align-self:center;font-size:18px}
+html .native-app .seller-orders-list .seller-work-card h3{font-size:17px;margin-block:6px 0}
+@media(max-width:600px){
+ html .native-app .seller-orders-list .seller-work-card{grid-template-columns:minmax(0,1fr);gap:10px;padding:16px}
+ html .native-app .seller-orders-list .seller-work-card>header,html .native-app .seller-orders-list .seller-work-card>p,html .native-app .seller-orders-list .seller-work-card .seller-actions,html .native-app .seller-orders-list .seller-work-card .seller-amount{grid-column:1;grid-row:auto}
+}
+
+html .native-app .order-heading-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

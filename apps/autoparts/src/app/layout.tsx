@@ -5,6 +5,7 @@ import './app-frame.css';
 import './controls.css';
 import './audit-layout.css';
 import './chat-layout.css';
+import './order-sheet.css';
 export const metadata: Metadata = {
   title: 'Ghiyaro | غيارو — قطع غيار السيارات',
   description: 'بحث ومقارنة قطع الغيار — نسخة محلية تجريبية',
