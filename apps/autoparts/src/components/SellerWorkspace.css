@@ -41,3 +41,21 @@
 }
 
 }
+
+/* Store navigation lives in the application rail, never in a second sidebar. */
+.native-app .seller-shell{display:block;min-height:0;width:calc(100% - 48px);max-width:1400px;margin-inline:auto;background:transparent;border:0}
+.native-app .seller-main{min-width:0;padding:20px 0}
+.native-app .seller-page-head h1{margin:0}
+.native-app .seller-page-head p{max-width:720px;margin:10px 0 0;color:var(--muted);font-size:15px;line-height:1.65}
+.native-app .seller-toolbar{padding:18px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--white)}
+.native-app .store-branch-context{padding-block:16px 8px}
+.native-app .store-branch-context .branch-selector{max-width:540px;width:100%;margin:0}
+.store-section-navigation{display:flex;gap:8px;overflow-x:auto;padding-block:12px;align-items:center}
+.store-section-navigation button{flex:0 0 auto;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--radius-control);color:var(--muted);background:var(--white);white-space:nowrap}
+.store-section-navigation button[aria-current=page]{color:var(--green);background:var(--soft);border-color:var(--control-border);font-weight:650}
+.store-section-navigation button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.store-partners-page>header{padding-block:20px 4px}.store-partners-page>header h1{margin:0}.store-partners-page>header p{color:var(--muted);line-height:1.6}
+.store-partners-page .store-section-navigation{width:100%;margin:0}
+@media(max-width:760px){.native-app .seller-shell{width:calc(100% - 28px)}.native-app .seller-main{padding-block:16px}.native-app .seller-toolbar{padding:14px}.native-app .seller-page-head h1{font-size:26px}.native-app .store-branch-context .branch-selector{max-width:none}}
+
+.store-stock-answer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-block:18px}.store-stock-answer strong{font-size:24px;letter-spacing:-.03em}.store-stock-answer span{padding:8px 12px;background:var(--soft);border-radius:10px;font-size:15px}.seller-inventory details{border-block-start:1px solid var(--line);margin-block-start:12px}
