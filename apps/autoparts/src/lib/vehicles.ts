@@ -178,7 +178,7 @@ async function requestView(client: PoolClient, row: Record<string, unknown>): Pr
   const history: FitmentRequestEvent[] = (await client.query(`SELECT id::text,version,decision,actor_id AS "actorId",actor_name AS "actorName",actor_role AS "actorRole",message,
     offer_binding AS offer,evidence,valid_until AS "validUntil",created_at AS "createdAt" FROM fitment_request_events WHERE request_id=$1 ORDER BY version`, [row.id])).rows.map(e => ({ ...e, validUntil: e.validUntil ? iso(e.validUntil) : null, createdAt: iso(e.createdAt) }));
   const chat=(await client.query('SELECT text,created_at AS "createdAt" FROM selection_messages WHERE request_id=$1 ORDER BY id DESC LIMIT 1',[row.id])).rows[0];
-  return { chatLatest:chat?{text:chat.text,createdAt:iso(chat.createdAt)}:null,id: row.id as string, buyerId: row.buyer_id as string, buyerName: row.buyer_name as string, organizationId: row.organization_id as string,
+  return { requestedQuantity:(row.requested_quantity??null) as number|null,chatLatest:chat?{text:chat.text,createdAt:iso(chat.createdAt)}:null,id: row.id as string, buyerId: row.buyer_id as string, buyerName: row.buyer_name as string, organizationId: row.organization_id as string,
     branchId:row.branch_id as string,branch:(row.recipient_snapshot as {branch?:PublicBranch}).branch??null,storeName: (row.recipient_snapshot as { storeName: FitmentRequest['storeName'] }).storeName, city: row.city as string,
     vehicle: (row.vehicle_snapshot ?? null) as VehicleSnapshot | null, contextMode: row.vehicle_snapshot ? 'vehicle' : 'general', linkedOrderId: (row.linked_order_id ?? null) as string | null, offerId: row.offer_id as string | null, query: row.query as string | null,
     category: row.category as string | null, message: row.message as string | null, status: row.status as FitmentRequest['status'],
@@ -349,10 +349,11 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     return { requests, sellerOffers, nextCursor: page.next(rows) };
   }
   if (path.length === 2 && method === 'POST') {
-    keys(input, ['vehicleId', 'vehicleVersion', 'city', 'organizationId', 'branchId', 'offerId', 'query', 'category', 'message', 'idempotencyKey']);
+    keys(input, ['vehicleId', 'vehicleVersion', 'city', 'organizationId', 'branchId', 'offerId', 'query', 'category', 'message', 'idempotencyKey', 'requestedQuantity']);
     if (typeof input.idempotencyKey !== 'string' || !/^[a-zA-Z0-9_-]{8,80}$/.test(input.idempotencyKey)) throw new VehicleError('INVALID_IDEMPOTENCY_KEY', 422);
     await garageLock(client, user.id);
-    const canonical = { vehicleId: text(input.vehicleId, 100, 'VEHICLE_REQUIRED'), vehicleVersion: input.vehicleVersion ?? null,
+    if(input.requestedQuantity!==undefined&&(!Number.isInteger(input.requestedQuantity)||Number(input.requestedQuantity)<1||Number(input.requestedQuantity)>999))throw new VehicleError('INVALID_QUANTITY',422);
+    const canonical = { ...(input.requestedQuantity===undefined?{}:{requestedQuantity:input.requestedQuantity as number}),vehicleId: text(input.vehicleId, 100, 'VEHICLE_REQUIRED'), vehicleVersion: input.vehicleVersion ?? null,
       city: cityValue(input.city, true), organizationId: text(input.organizationId, 100, 'INVALID_STORE', true),
       ...(input.branchId===undefined?{}:{branchId:text(input.branchId,100,'INVALID_BRANCH_INPUT',true)}),offerId: text(input.offerId, 100), query: text(input.query, 200), category: text(input.category, 60), message: text(input.message, 2000) };
     const hash = createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
@@ -378,9 +379,9 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     if(('branchId' in canonical)&&canonical.branchId!==branch.id)throw new VehicleError('INVALID_OFFER',422);
     if(canonical.city&&canonical.city!==branch.city)throw new VehicleError('STORE_CITY_MISMATCH',422);
     const id = randomUUID();
-    const row = (await client.query(`INSERT INTO fitment_requests(id,buyer_id,buyer_name,organization_id,recipient_snapshot,vehicle_id,vehicle_version,vehicle_snapshot,city,offer_id,query,category,message,idempotency_key,payload_hash,branch_id)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
-    [id, user.id, user.name, org.id, { storeName: org.name, city: branch.city,branch:branch.snapshot }, vehicle?.id ?? null, vehicle?.version ?? null, vehicle, branch.city, canonical.offerId, canonical.query, canonical.category, canonical.message, input.idempotencyKey, hash,branch.id])).rows[0];
+    const row = (await client.query(`INSERT INTO fitment_requests(id,buyer_id,buyer_name,organization_id,recipient_snapshot,vehicle_id,vehicle_version,vehicle_snapshot,city,offer_id,query,category,message,idempotency_key,payload_hash,branch_id,requested_quantity)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
+    [id, user.id, user.name, org.id, { storeName: org.name, city: branch.city,branch:branch.snapshot }, vehicle?.id ?? null, vehicle?.version ?? null, vehicle, branch.city, canonical.offerId, canonical.query, canonical.category, canonical.message, input.idempotencyKey, hash,branch.id,canonical.requestedQuantity??null])).rows[0];
     await addEvent(client, id, 1, 'submitted', user, canonical.message, selected, null);
     return { request: await requestView(client, row), replayed: false };
   }
@@ -407,7 +408,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
       return {sent:true};
     }
     const before=params.get('before');if(before&&!/^[1-9][0-9]{0,17}$/.test(before))throw new VehicleError('INVALID_PAGINATION',422);
-    const rows=(await client.query('SELECT id::text,sender_name AS "senderName",sender_context AS "senderContext",text,created_at AS "createdAt" FROM selection_messages WHERE request_id=$1 AND ($2::bigint IS NULL OR id<$2::bigint) ORDER BY id DESC LIMIT 51',[row.id,before])).rows;
+    const rows=(await client.query('SELECT id::text,sender_name AS "senderName",sender_context AS "senderContext",text,created_at AS "createdAt" FROM selection_messages WHERE request_id=$1 AND ($2::bigint IS NULL OR id<$2::bigint) ORDER BY selection_messages.id DESC LIMIT 51',[row.id,before])).rows;
     return {request:await requestView(client,row),messages:rows.slice(0,50).reverse().map(m=>({...m,createdAt:iso(m.createdAt)})),nextBefore:rows.length>50?rows[49].id:null};
   }
   if (path.length === 3 && method === 'GET') {

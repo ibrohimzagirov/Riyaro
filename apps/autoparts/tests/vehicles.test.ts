@@ -261,10 +261,21 @@ test('selection chat keeps messages separate from decisions, enforces access and
  assert.ok((await call('GET',basePath+'?context=seller',undefined,otherStore)).status>=400);
  const seller=await call('GET',basePath+'?context=seller',undefined,owner);assert.equal(seller.status,200);assert.equal(seller.data.messages.length,1);assert.equal(seller.data.request.status,'submitted');assert.equal(seller.data.request.version,1);assert.equal(seller.data.request.message,'Original message');
  assert.equal((await call('POST',basePath+'?context=seller',{message:'Yes, checking the part.',idempotencyKey:randomUUID()},owner)).status,200);
+ await pool.query("UPDATE selection_messages SET id=id+CASE WHEN sender_context='buyer' THEN 9000000000000000 ELSE 10000000000000000 END WHERE request_id=$1",[id]);
  const page=await call('GET',basePath+'?context=buyer');assert.equal(page.data.messages.length,2);assert.equal(page.data.messages[1].senderContext,'seller');assert.equal(page.data.request.version,1);
  assert.equal(page.data.request.chatLatest.text,'Yes, checking the part.');
  const older=await call('GET',basePath+'?context=buyer&before='+page.data.messages[1].id);assert.equal(older.status,200);assert.equal(older.data.messages.length,1);assert.equal(older.data.messages[0].text,'Is it available?');
  assert.equal((await call('GET',basePath)).status,422);
  assert.equal((await call('POST',`fitment/requests/${id}/reply`,{expectedVersion:1,decision:'unavailable'},owner)).status,200);
  const final=await call('GET',basePath+'?context=buyer');assert.equal(final.data.request.status,'unavailable');assert.equal(final.data.messages.length,2);
+});
+
+test('selection requests persist explicit quantity, validate it and keep legacy quantity unknown',async()=>{
+ const payload={vehicleId:null,city:'Riyadh',organizationId:'demo-riyadh',query:'Quantity test',idempotencyKey:randomUUID(),requestedQuantity:2};
+ const created=await call('POST','fitment/requests',payload);assert.equal(created.status,200);assert.equal(created.data.request.requestedQuantity,2);
+ assert.equal((await call('GET',`fitment/requests/${created.data.request.id}?context=seller`,undefined,owner)).data.request.requestedQuantity,2);
+ assert.equal((await call('POST','fitment/requests',payload)).data.replayed,true);
+ assert.equal((await call('POST','fitment/requests',{...payload,requestedQuantity:3})).status,409);
+ for(const requestedQuantity of [0,-1,1.5,1000,'2',null])assert.equal((await call('POST','fitment/requests',{...payload,idempotencyKey:randomUUID(),requestedQuantity})).status,422);
+ const {requestedQuantity,...legacy}=payload;void requestedQuantity;const old=await call('POST','fitment/requests',{...legacy,idempotencyKey:randomUUID()});assert.equal(old.status,200);assert.equal(old.data.request.requestedQuantity,null);
 });

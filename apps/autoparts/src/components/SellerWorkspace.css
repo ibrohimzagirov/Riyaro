@@ -59,3 +59,8 @@
 @media(max-width:760px){.native-app .seller-shell{width:calc(100% - 28px)}.native-app .seller-main{padding-block:16px}.native-app .seller-toolbar{padding:14px}.native-app .seller-page-head h1{font-size:26px}.native-app .store-branch-context .branch-selector{max-width:none}}
 
 .store-stock-answer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-block:18px}.store-stock-answer strong{font-size:24px;letter-spacing:-.03em}.store-stock-answer span{padding:8px 12px;background:var(--soft);border-radius:10px;font-size:15px}.seller-inventory details{border-block-start:1px solid var(--line);margin-block-start:12px}
+
+html .native-app .seller-clickable-card{position:relative;cursor:pointer}
+html .native-app .seller-clickable-card .seller-card-open{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;border:0;border-radius:inherit;background:transparent;box-shadow:none;z-index:1}
+html .native-app .seller-clickable-card:has(.seller-card-open:focus-visible){outline:3px solid var(--focus);outline-offset:3px}
+@media(hover:hover){html .native-app .seller-clickable-card:hover{border-color:var(--control-border);background:var(--soft)}}

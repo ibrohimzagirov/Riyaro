@@ -38,6 +38,7 @@ export type FitmentRequestEvent = {
   offer: OfferBinding | null; evidence: FitmentEvidence | null; validUntil: string | null; createdAt: string;
 };
 export type FitmentRequest = {
+  requestedQuantity?:number|null;
   chatLatest?:{text:string;createdAt:string}|null;
   id: string; buyerId: string; buyerName: string; organizationId: string;branchId?:string;branch?:PublicBranch|null;
   storeName: { ar: string; en: string; ru: string }; city: string;
