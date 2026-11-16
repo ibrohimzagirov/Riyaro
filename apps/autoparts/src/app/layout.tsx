@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: 'بحث ومقارنة قطع الغيار — نسخة محلية تجريبية',
   applicationName: 'Ghiyaro',
   appleWebApp: { capable: true, title: 'Ghiyaro', statusBarStyle: 'default' },
-  icons: { apple: '/app-icons/apple-touch-icon.png' },
+  icons: { apple: '/app-icons/ghiyaro-apple-touch-icon.png' },
   robots: { index: false, follow: false },
 };
 export const viewport: Viewport = { width:'device-width', initialScale:1, viewportFit:'cover', themeColor:[{media:'(prefers-color-scheme: light)',color:'#f5f6f7'},{media:'(prefers-color-scheme: dark)',color:'#121715'}] };
