@@ -19,10 +19,11 @@ test('VIN without a provider never becomes a claim that stock is absent',()=>{
 });
 test('each existing store function has one main navigation group',()=>{
  assert.equal(storeSection('store','inventory'),'inventory');
- for(const tab of ['today','work','issues'])assert.equal(storeSection('store',tab),'messages');
+ for(const tab of ['today','work','issues'])assert.equal(storeSection('store',tab),'orders');
  for(const tab of ['store','connections','metrics'])assert.equal(storeSection('store',tab),'settings');
  for(const view of ['branches','organization'])assert.equal(storeSection(view,''),'settings');
- for(const view of ['messages','seller','fitment'])assert.equal(storeSection(view,''),'messages');
+ for(const view of ['seller','fitment'])assert.equal(storeSection(view,''),'orders');
+ assert.equal(storeSection('messages',''),'messages');
  assert.equal(storeSection('partners',''),'partners');assert.equal(storeSection('catalog',''),'catalog');assert.equal(storeSection('account',''),null);
 });
 test('stock is the default; legacy links and partner links survive reload',()=>{

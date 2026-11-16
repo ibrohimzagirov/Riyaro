@@ -29,6 +29,7 @@ const words: Record<string, [string, string, string]> = {
   packContents: ["Единиц в упаковке", "Units per pack", "الوحدات في العبوة"],
   minimumPacks: ["Минимум упаковок", "Minimum packs", "الحد الأدنى للعبوات"],
   title: ["Кабинет автосервиса", "Workshop workspace", "مساحة عمل الورشة"],
+  repair: ["Ремонт", "Repairs", "الإصلاح"],
   today: ["Сегодня", "Today", "اليوم"],
   clients: [
     "Клиенты и автомобили",
@@ -54,6 +55,10 @@ const words: Record<string, [string, string, string]> = {
   customer: ["Клиент", "Customer", "العميل"],
   vehicle: ["Автомобиль", "Vehicle", "المركبة"],
   visit: ["Посещение", "Visit", "الزيارة"],
+  field_required: ["Заполните это поле", "Complete this field", "أكمل هذا الحقل"],
+  field_invalid: ["Проверьте значение", "Check this value", "تحقق من القيمة"],
+  moneyBasis: ["Все суммы в SAR. НДС — по условиям конкретной позиции; если он не указан, уточните у магазина. Оплата учитывается отдельно.", "All amounts are in SAR. VAT follows each item’s terms; confirm unspecified VAT with the store. Payments are recorded separately.", "جميع المبالغ بالريال السعودي. الضريبة حسب شروط كل صنف؛ تأكد من المتجر إن لم تُذكر. تُسجل المدفوعات بشكل منفصل."],
+  rewardBasis: ["SAR · База вознаграждения — стоимость деталей после скидки, без налогов и сборов. Ставка в базисных пунктах: 100 = 1%. Это учебный расчёт, без перечисления денег.", "SAR · Reward base is the discounted parts value excluding taxes and fees. Rate is in basis points: 100 = 1%. Demo calculation; no money is transferred.", "ر.س · أساس المكافأة قيمة القطع بعد الخصم دون الضرائب والرسوم. المعدل بالنقاط الأساسية: 100 = 1٪. حساب تجريبي دون تحويل أموال."],
   service: ["Обслуживание", "Service", "الصيانة"],
   need: ["Потребность", "Parts need", "الاحتياج"],
   file: ["Фотография", "Photo", "صورة"],

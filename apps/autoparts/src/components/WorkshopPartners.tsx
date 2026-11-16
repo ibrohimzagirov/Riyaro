@@ -1,4 +1,5 @@
 "use client";
+import {orderReference} from '@/lib/order-reference';
 import { useEffect, useRef, useState } from "react";
 import type { Locale } from "@/lib/i18n";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -7,11 +8,13 @@ import type { WorkshopOrder } from "./WorkshopTrade";
 import { api, ApiError } from "./client-api";
 export default function WorkshopPartners({
   locale,
+  showTitle=true,
   store = false,
   orders = [],
   permissions = [],
 }: {
   locale: Locale;
+  showTitle?:boolean;
   store?: boolean;
   orders?: WorkshopOrder[];
   permissions?: string[];
@@ -201,6 +204,8 @@ export default function WorkshopPartners({
     ];
     const events = ["id", "action", "actorName", "createdAt", "data"];
     const content = [
+      ["currency", "SAR"].map(esc).join(","),
+      ["calculation_basis", c("rewardBasis")].map(esc).join(","),
       fields.map(esc).join(","),
       ...ledger.lines.map((l: any) => fields.map((f) => esc(l[f])).join(",")),
       "",
@@ -246,7 +251,7 @@ export default function WorkshopPartners({
   );
   return (
     <section>
-      <h2>{c(store ? "storePartners" : "partners")}</h2>
+      {showTitle&&<h2>{c(store ? "storePartners" : "partners")}</h2>}
       <p className="service-cabinet-note">{c("demoFinance")}</p>
       {error && (
         <p className="error-box" role="alert">
@@ -373,18 +378,19 @@ export default function WorkshopPartners({
                   {c("export")}
                 </button>
               </div>
+              <p className="service-cabinet-note">{c("rewardBasis")}</p>
               <div className="service-cabinet-list">
                 {ledger.lines.map((line: any) => (
                   <article className="service-cabinet-row" key={line.lineId}>
                     <h3>
-                      {line.partNumber} · {line.orderId.slice(0, 8)}
+                      {line.partNumber} · {orderReference(line.orderId)}
                     </h3>
                     {line.state === "needs_reconciliation" && (
                       <p>{c(line.state)}</p>
                     )}
                     {["expected", "payable", "adjustment", "net"].map((k) => (
                       <p key={k}>
-                        {c(k)}: {formatMoney(line[k], locale)}
+                        {c(k)}: <bdi>{formatMoney(line[k], locale)} SAR</bdi>
                       </p>
                     ))}
                   </article>
@@ -393,10 +399,10 @@ export default function WorkshopPartners({
               <h3>{c("balances")}</h3>
               {ledger.balances.map((b: any) => (
                 <article className="service-cabinet-row" key={b.orderId}>
-                  <strong>{b.orderId.slice(0, 8)}</strong>
+                  <strong>{orderReference(b.orderId)}</strong>
                   {["reported", "received", "pending", "remaining"].map((k) => (
                     <p key={k}>
-                      {c("balance_" + k)}: {formatMoney(b[k], locale)}
+                      {c("balance_" + k)}: <bdi>{formatMoney(b[k], locale)} SAR</bdi>
                     </p>
                   ))}
                   {b.reconciliationRequired && (
@@ -524,7 +530,7 @@ export default function WorkshopPartners({
                         .filter((o) => o.status === "confirmed")
                         .map((o) => (
                           <option key={o.id} value={o.id}>
-                            {o.id.slice(0, 8)} · {o.quote.total} SAR
+                            {orderReference(o.id)} · {o.quote.total} SAR
                           </option>
                         ))}
                     </select>

@@ -1,0 +1,124 @@
+html .native-app.audit-update .nav-overflow-desktop{display:none}
+/* Audit 6: shared geometry, a single navigation level and compact work screens. */
+html{scroll-padding-block:110px 120px}
+html .native-app.audit-update :is(button,a,summary){scroll-margin-block:110px}
+html .native-app.audit-update .app-navigation-more{min-width:0;flex:1;position:relative}
+html .native-app.audit-update .app-navigation-more>summary{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:56px;padding:6px 3px;list-style:none;font-size:11px;color:var(--muted);cursor:pointer;border-radius:18px}
+html .native-app.audit-update .app-navigation-more>summary::-webkit-details-marker{display:none}
+html .native-app.audit-update .app-navigation-more>summary.active{color:var(--green);background:var(--white)}
+html .native-app.audit-update .app-navigation-more>div{position:absolute;inset-block-end:calc(100% + 14px);inset-inline-end:0;width:min(260px,calc(100vw - 32px));padding:10px;border:1px solid var(--line);border-radius:18px;background:var(--white);box-shadow:var(--shadow-float);max-height:65dvh;overflow-y:auto}
+html .native-app.audit-update .app-navigation-more>div>button{width:100%;flex-direction:row;justify-content:flex-start;font-size:14px;padding:12px;gap:12px}
+html .native-app.audit-update .service-cabinet-shell{display:block}
+html .native-app.audit-update .service-cabinet-main{min-width:0}
+html .native-app.audit-update .team-membership{padding-block:16px;border-block-start:1px solid var(--line);margin-block-start:16px}
+html .native-app.audit-update .team-membership h4{font-size:16px}
+html .native-app.audit-update .store-branch-context{padding-block:14px 4px}
+html .native-app.audit-update .store-branch-context .branch-selector--compact{display:flex;align-items:center;gap:12px;width:100%;max-width:none;padding:12px 16px;border:1px solid var(--line);border-radius:16px;background:var(--white)}
+html .native-app.audit-update .store-branch-context .branch-selector--compact>div{display:grid;grid-template-columns:minmax(140px,1fr) minmax(180px,1fr);align-items:center;gap:6px 20px;width:100%;min-width:0}
+html .native-app.audit-update .store-branch-context .branch-selector--compact label{font-size:12px;line-height:1.5;color:var(--muted);margin:0;overflow-wrap:anywhere}
+html .native-app.audit-update .store-branch-context .branch-selector--compact small{grid-column:1/-1;font-size:12px;margin:0;line-height:1.5;color:var(--muted)}
+html .native-app.audit-update .store-branch-context .branch-select-control{position:relative;display:block;min-width:0}
+html .native-app.audit-update .store-branch-context .branch-select-control svg{position:absolute;inset-inline-end:12px;top:50%;transform:translateY(-50%);pointer-events:none}
+html .native-app.audit-update .store-branch-context .branch-selector--compact select{appearance:none;display:block;width:100%;min-width:0;min-height:44px;margin:0;padding:8px 12px;padding-inline-end:38px;background:var(--soft);border:1px solid var(--line);border-radius:10px;color:var(--ink);font:inherit;font-weight:600}
+html .native-app.audit-update .seller-page-head,html .native-app.audit-update .service-cabinet-heading{margin-block:18px;gap:16px}
+html .native-app.audit-update .seller-page-head h1,html .native-app.audit-update .service-cabinet-heading h1{font-size:clamp(24px,2.4vw,32px)}
+html .native-app.audit-update .seller-page-head p{margin-block:8px;max-width:70ch}
+html .native-app.audit-update .buyer-search-intro:has(+.catalog-section),html .native-app.audit-update .buyer-search-intro{padding-block:20px}
+html .native-app.audit-update .comparison-offer{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,.7fr);grid-template-areas:'store price' 'fitment stock' 'extra actions';gap:12px 20px;padding:18px}
+html .native-app.audit-update .comparison-offer>*{min-width:0;grid-column:auto;grid-row:auto}
+html .native-app.audit-update .comparison-store{grid-area:store;display:flex;align-items:flex-start;flex-direction:column;gap:5px}
+html .native-app.audit-update .comparison-price{grid-area:price;display:flex;flex-direction:column;gap:5px}
+html .native-app.audit-update .comparison-stock{grid-area:stock}
+html .native-app.audit-update .comparison-offer>.vin-fitment-label{grid-area:fitment;margin:0;padding:8px;font-size:12px;align-self:start}
+html .native-app.audit-update .comparison-extra{grid-area:extra;min-width:0}
+html .native-app.audit-update .comparison-extra summary{min-height:44px;display:flex;align-items:center;font-size:13px;color:var(--muted);cursor:pointer}
+html .native-app.audit-update .comparison-extra-content{font-size:13px;line-height:1.6;padding-block:8px}
+html .native-app.audit-update .comparison-extra-content p{margin-block:8px}
+html .native-app.audit-update .comparison-actions{grid-area:actions;align-self:end;display:block;margin:0;padding:0;border:0}
+html .native-app.audit-update .comparison-actions button{width:100%;min-height:44px;white-space:normal}
+html .native-app.audit-update .comparison-price .price bdi{font-size:24px}
+html .native-app.audit-update .comparison-label{font-size:12px;margin:0 0 4px}
+html .native-app.audit-update .comparison-heading{padding:16px;gap:12px}
+html .native-app.audit-update .comparison-art{width:52px;height:52px;flex:0 0 52px}
+html .native-app.audit-update .comparison-part h3{font-size:18px;line-height:1.4}
+html .native-app.audit-update .comparison-spec{font-size:12px;margin-block:4px}
+html .native-app.audit-update .comparison-store .direct-route{min-height:32px;font-size:12px}
+html .native-app.audit-update .stock-table-wrap{display:none}
+html .native-app.audit-update .public-selected-offer{margin-block:16px}
+html .native-app.audit-update .public-store-offer>details>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:13px;color:var(--muted)}
+html .native-app.audit-update .public-store-heading h1{font-size:28px}
+html .native-app.audit-update .public-store-layout{gap:16px}
+html .native-app.audit-update .public-store-card{padding:18px;background:var(--white)}
+html .native-app.audit-update .public-store-contact{position:static}
+html .native-app.audit-update .public-store-contact h2{font-size:16px}
+html .native-app.audit-update .public-store-contact-section{margin-top:10px}
+html .native-app.audit-update .public-store-contact-actions{margin-bottom:10px}
+html .native-app.audit-update .public-store-offer{background:var(--white)}
+html .native-app.audit-update .service-cabinet-row bdi,html .native-app.audit-update .request-card bdi{overflow-wrap:anywhere}
+@media(min-width:1100px){
+ html .native-app.audit-update .app-navigation-more{display:none}
+ html .native-app.audit-update .nav-overflow-desktop{display:contents}
+ html .native-app.audit-update .app-navigation-more>summary{display:none}
+ html .native-app.audit-update .app-navigation-more>div{display:contents}
+ html .native-app.audit-update .stock-table-wrap{display:block;overflow-x:auto;border:1px solid var(--line);border-radius:16px;background:var(--white)}
+ html .native-app.audit-update .stock-table{width:100%;border-collapse:collapse;text-align:start;font-size:13px}
+ html .native-app.audit-update .stock-table th,html .native-app.audit-update .stock-table td{padding:14px;text-align:start;border-block-end:1px solid var(--line);vertical-align:top}
+ html .native-app.audit-update .stock-table thead th{font-weight:600;color:var(--muted);background:var(--soft)}
+ html .native-app.audit-update .stock-table tbody th{font-weight:400;width:33%}
+ html .native-app.audit-update .stock-table strong,html .native-app.audit-update .stock-table small{display:block;margin-top:6px}
+ html .native-app.audit-update .stock-table small{color:var(--muted)}
+ html .native-app.audit-update .stock-table summary{min-height:44px;cursor:pointer}
+ html .native-app.audit-update .stock-table td{font-variant-numeric:tabular-nums}
+ html .native-app.audit-update .stock-table bdi{overflow-wrap:anywhere}
+ html .native-app.audit-update .stock-table-wrap+.seller-inventory{display:none}
+}
+@media(max-width:600px){
+ html .native-app.audit-update .header-inner{display:flex;flex-wrap:nowrap;justify-content:space-between;width:100%;padding:8px 10px;gap:8px;box-sizing:border-box;min-height:64px}
+ html .native-app.audit-update .header-actions{display:flex;flex:0 0 auto;gap:4px;align-items:center}
+ html .native-app.audit-update .brand{min-width:0;gap:6px}
+ html .native-app.audit-update .brand b{font-size:17px}
+ html .native-app.audit-update .ghiyaro-mark{width:34px;height:34px}
+ html .native-app.audit-update .header-actions .install-app-button,html .native-app.audit-update .header-actions .language-switch{display:none}
+ html .native-app.audit-update .header-actions :is(.header-cart,.account-button){width:44px;min-width:44px;height:44px;padding:10px;margin:0}
+ html .native-app.audit-update .store-branch-context .branch-selector--compact{padding:10px 12px;gap:10px}
+ html .native-app.audit-update .store-branch-context .branch-selector--compact>div{grid-template-columns:minmax(0,1fr);gap:8px}
+ html .native-app.audit-update .store-branch-context .branch-selector--compact small{font-size:11px}
+ html .native-app.audit-update .comparison-offer{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:14px;grid-template-areas:'store store' 'price stock' 'fitment fitment' 'extra actions'}
+ html .native-app.audit-update .comparison-heading{padding:14px}
+ html .native-app.audit-update .comparison-price .price bdi{font-size:22px}
+ html .native-app.audit-update .comparison-stock .stock-line{font-size:13px;white-space:normal}
+ html .native-app.audit-update .comparison-part h3{font-size:16px}
+ html .native-app.audit-update .seller-inventory article{padding:14px}
+ html .native-app.audit-update .store-stock-answer{margin-block:12px}
+ html .native-app.audit-update .public-store-offer-heading{gap:10px}
+ html .native-app.audit-update .public-store-contact-actions{display:flex}
+ html .native-app.audit-update .public-store-contact-actions>*{width:auto;flex:1}
+ html .native-app.audit-update .public-store-heading{margin-bottom:16px}
+}
+
+html .native-app.audit-update{padding-block-end:calc(var(--app-navigation-height,76px) + 24px + env(safe-area-inset-bottom))}
+html .native-app.audit-update .search-has-query .buyer-search-heading{display:none}
+html .native-app.audit-update .comparison-more{margin:12px;min-height:44px}
+@media(min-width:1100px){html .native-app.audit-update{padding-block-end:24px}}
+
+html .native-app.audit-update .seller-shell{padding-block-start:12px}
+html .native-app.audit-update .store-partners-page>header{margin-block:18px}
+html .native-app.audit-update .store-partners-page>header h1{font-size:28px}
+html .native-app.audit-update .branch-scope{display:none} /* Same current branch is already shown above the workspace. */
+
+html .native-app.audit-update .order-identifier{margin-block:12px;font-size:13px;color:var(--muted)}
+html .native-app.audit-update .order-identifier summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+html .native-app.audit-update .order-identifier input{display:block;width:100%;min-height:44px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--white);color:var(--ink)}
+
+@media(max-width:600px){
+ html .native-app.audit-update .seller-page-head:has(p){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;margin-block:12px}
+ html .native-app.audit-update .seller-page-head:has(p)>div{display:contents}
+ html .native-app.audit-update .seller-page-head:has(p) h1{grid-column:1;grid-row:1}
+ html .native-app.audit-update .seller-page-head:has(p)>button{grid-column:2;grid-row:1}
+ html .native-app.audit-update .seller-page-head:has(p) p{grid-column:1/-1;grid-row:2;font-size:13px;line-height:1.5;margin:0}
+}
+
+@media(max-width:600px){
+ html .native-app.audit-update .seller-main{padding-block:0}
+ html .native-app.audit-update .seller-toolbar{margin-block:12px}
+}

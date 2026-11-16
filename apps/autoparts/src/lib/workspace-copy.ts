@@ -3,8 +3,8 @@ import type { Locale } from './i18n';
 const ru = {
   workspaceChanged: 'Выбран другой кабинет. Откройте его заново и проверьте сведения перед сохранением.',
   activeEditHint: 'Изменение одобренных сведений вернёт профиль в черновик для повторной проверки.', latestSaved: 'Последние сохранённые сведения', draftPreserved: 'Ваш текст остался в полях выше. Сравните его с сохранёнными сведениями перед повторным сохранением.', saveBeforeReview: 'Сначала сохраните изменения, затем отправьте профиль на проверку.',
-  register: 'Создать учебный аккаунт', chooseTitle: 'Как вы будете пользоваться Ghiyaro?', chooseText: 'Один аккаунт для личных автомобилей и работы. VIN для регистрации не нужен.',
-  vehicle_owner: 'Автовладелец', store: 'Магазин запчастей', workshop: 'Автосервис',
+  register: 'Создать учебный аккаунт', chooseTitle: 'Как вы будете пользоваться Ghiyaro?', chooseText: 'Выберите покупателя, магазин или автосервис. VIN для регистрации не нужен.',
+  vehicle_owner: 'Покупатель', store: 'Магазин запчастей', workshop: 'Автосервис',
   vehicle_ownerHint: 'Ищу запчасти для своих автомобилей', storeHint: 'Продаю запчасти и обрабатываю заказы', workshopHint: 'Веду машины клиентов и закупаю запчасти',
   demo: 'Регистрация в демостенде', demoHint: 'Доступ к закрытому стенду не создаёт аккаунт. Здесь вы создаёте свой аккаунт по телефону. SMS-подтверждение пока не подключено.',
   details: 'Ваши сведения', name: 'Отображаемое имя', loginContact: 'Номер телефона', loginHint: 'Телефон Саудовской Аравии в местном формате или с кодом +966. Номер не публикуется.',
@@ -32,7 +32,7 @@ const ru = {
 const en: Record<keyof typeof ru, string> = {
   workspaceChanged: 'Another workspace is selected. Reopen it and review its details before saving.',
   activeEditHint: 'Changing approved details returns the profile to a draft for another review.', latestSaved: 'Latest saved details', draftPreserved: 'Your text remains in the fields above. Compare it with the saved details before saving again.', saveBeforeReview: 'Save your changes before submitting the profile for review.',
-  register: 'Create a demo account', chooseTitle: 'How will you use Ghiyaro?', chooseText: 'One account for your own vehicles and your work. No VIN is needed to register.',
+  register: 'Create a demo account', chooseTitle: 'How will you use Ghiyaro?', chooseText: 'Choose buyer, store or workshop. No VIN is needed to register.',
   vehicle_owner: 'Vehicle owner', store: 'Auto parts store', workshop: 'Auto repair workshop',
   vehicle_ownerHint: 'I find parts for my own vehicles', storeHint: 'I sell parts and handle orders', workshopHint: 'I manage customer vehicles and buy parts',
   demo: 'Demo account registration', demoHint: 'Access to the private demo does not create an account. Create your account here with a phone number. SMS verification is not connected yet.',
@@ -60,7 +60,7 @@ const en: Record<keyof typeof ru, string> = {
 const ar: Record<keyof typeof ru, string> = {
   workspaceChanged: 'تم اختيار مساحة عمل أخرى. افتحها مجددًا وراجع بياناتها قبل الحفظ.',
   activeEditHint: 'تعديل البيانات المعتمدة يعيد الملف إلى مسودة لمراجعته مجددًا.', latestSaved: 'آخر بيانات محفوظة', draftPreserved: 'ما أدخلته ما زال في الحقول أعلاه. قارنه بالبيانات المحفوظة قبل الحفظ مجددًا.', saveBeforeReview: 'احفظ التعديلات قبل إرسال الملف للمراجعة.',
-  register: 'إنشاء حساب تجريبي', chooseTitle: 'كيف ستستخدم غيارو؟', chooseText: 'حساب واحد لسياراتك وعملك. لا تحتاج إلى رقم الهيكل للتسجيل.',
+  register: 'إنشاء حساب تجريبي', chooseTitle: 'كيف ستستخدم غيارو؟', chooseText: 'اختر مشتريًا أو متجرًا أو ورشة. لا تحتاج إلى رقم الهيكل للتسجيل.',
   vehicle_owner: 'مالك سيارة', store: 'متجر قطع غيار', workshop: 'ورشة صيانة سيارات',
   vehicle_ownerHint: 'أبحث عن قطع غيار لسياراتي', storeHint: 'أبيع قطع الغيار وأعالج الطلبات', workshopHint: 'أدير سيارات العملاء وأشتري قطع الغيار',
   demo: 'إنشاء حساب تجريبي', demoHint: 'الدخول إلى النسخة المغلقة لا ينشئ حسابًا. أنشئ حسابك هنا برقم هاتفك. التحقق برسائل SMS غير متصل بعد.',

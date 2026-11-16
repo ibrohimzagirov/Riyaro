@@ -1,15 +1,16 @@
 import type {Locale} from './i18n';
 import {matchesPartSearch} from './search';
 import {isDemoVinSearch} from './demo-vin-fixtures';
-export type StoreSection='inventory'|'catalog'|'messages'|'partners'|'settings';
+export type StoreSection='inventory'|'catalog'|'messages'|'orders'|'partners'|'settings';
 export function storeSection(view:string,tab:string):StoreSection|null {
- if(view==='store')return tab==='inventory'?'inventory':['today','work','issues'].includes(tab)?'messages':'settings';
- if(['seller','fitment','messages'].includes(view))return 'messages';
+ if(view==='store')return tab==='inventory'?'inventory':['today','work','issues'].includes(tab)?'orders':'settings';
+ if(['seller','fitment'].includes(view))return 'orders';
+ if(view==='messages')return 'messages';
  if(['branches','organization'].includes(view))return 'settings';
  return view==='catalog'||view==='partners'?view:null;
 }
-const ru={inventory:'Мой склад',catalog:'Другие магазины',messages:'Сообщения',partners:'Сервисы-партнёры',settings:'Настройки',found:'Найдено',itemDetails:'Сведения о позиции',
- inventoryHint:'Найдите деталь для покупателя: артикул, бренд или название. Остатки относятся к выбранному филиалу.',
+const ru={orders:'Заказы',inventory:'Мой склад',catalog:'Другие магазины',messages:'Сообщения',partners:'Сервисы-партнёры',settings:'Настройки',found:'Найдено',itemDetails:'Сведения о позиции',
+ inventoryHint:'Найдите деталь в выбранном филиале.',
  inventorySearch:'Поиск по своему складу',placeholder:'Артикул, название или VIN',available:'Есть в наличии',clear:'Очистить поиск',
  vinUnavailable:'Для этого VIN подбор ещё не подключён. Найдите деталь по артикулу или названию. Это не означает, что детали нет на складе.',
  noMatches:'Совпадений в выбранном филиале нет',noMatchesHint:'Проверьте артикул, фильтр наличия или выберите другой филиал.',
@@ -17,12 +18,12 @@ const ru={inventory:'Мой склад',catalog:'Другие магазины',
  profile:'Профиль магазина',branches:'Филиалы и команда',organization:'Сведения об организации',connections:'Загрузка остатков',metrics:'Статистика',
  partnerOrders:'Заказы сервисов',partnerHint:'Партнёрские сервисы, их заказы и условия сотрудничества.',
  settingsHint:'Данные магазина, сотрудники и источники остатков.',searchHint:'Найдите нужную деталь и сравните предложения магазинов.'};
-const en:typeof ru={inventory:'My stock',catalog:'Other stores',messages:'Messages',partners:'Partner workshops',settings:'Settings',found:'Found',itemDetails:'Item details',
- inventoryHint:'Find a part for your customer by part number, brand or name. Stock belongs to the selected branch.',inventorySearch:'Search your stock',placeholder:'Part number, name or VIN',available:'In stock',clear:'Clear search',
+const en:typeof ru={orders:'Orders',inventory:'My stock',catalog:'Other stores',messages:'Messages',partners:'Partner workshops',settings:'Settings',found:'Found',itemDetails:'Item details',
+ inventoryHint:'Find a part in the selected branch.',inventorySearch:'Search your stock',placeholder:'Part number, name or VIN',available:'In stock',clear:'Clear search',
  vinUnavailable:'VIN lookup is not connected for this vehicle yet. Search by part number or name. This does not mean the part is out of stock.',noMatches:'No matches in this branch',noMatchesHint:'Check the part number, stock filter or select another branch.',
  summary:'Inquiry overview',requests:'Customer requests',issues:'Order issues',products:'About parts',orderChat:'Order conversations',profile:'Store profile',branches:'Branches & team',organization:'Organization details',connections:'Stock import',metrics:'Statistics',partnerOrders:'Workshop orders',partnerHint:'Partner workshops, their orders and trading terms.',settingsHint:'Store details, staff and stock sources.',searchHint:'Find the part you need and compare offers from other stores.'};
-const ar:typeof ru={inventory:'مخزوني',catalog:'متاجر أخرى',messages:'الرسائل',partners:'الورش الشريكة',settings:'الإعدادات',found:'النتائج',itemDetails:'تفاصيل الصنف',
- inventoryHint:'اعثر على القطعة للعميل برقمها أو علامتها أو اسمها. المخزون تابع للفرع المحدد.',inventorySearch:'البحث في مخزوني',placeholder:'رقم القطعة أو اسمها أو رقم الهيكل',available:'متوفر',clear:'مسح البحث',
+const ar:typeof ru={orders:'الطلبات',inventory:'مخزوني',catalog:'متاجر أخرى',messages:'الرسائل',partners:'الورش الشريكة',settings:'الإعدادات',found:'النتائج',itemDetails:'تفاصيل الصنف',
+ inventoryHint:'ابحث عن القطعة في الفرع المحدد.',inventorySearch:'البحث في مخزوني',placeholder:'رقم القطعة أو اسمها أو رقم الهيكل',available:'متوفر',clear:'مسح البحث',
  vinUnavailable:'البحث برقم الهيكل لهذه السيارة غير متصل بعد. ابحث برقم القطعة أو اسمها. هذا لا يعني أن القطعة غير متوفرة في المخزون.',noMatches:'لا توجد نتائج في الفرع المحدد',noMatchesHint:'تحقق من رقم القطعة أو تصفية التوفر أو اختر فرعًا آخر.',
  summary:'ملخص الاستفسارات',requests:'طلبات العملاء',issues:'مشكلات الطلبات',products:'حول القطع',orderChat:'محادثات الطلبات',profile:'ملف المتجر',branches:'الفروع والفريق',organization:'بيانات المنشأة',connections:'استيراد المخزون',metrics:'الإحصاءات',partnerOrders:'طلبات الورش',partnerHint:'الورش الشريكة وطلباتها وشروط التعاون.',settingsHint:'بيانات المتجر والموظفون ومصادر المخزون.',searchHint:'اعثر على القطعة المطلوبة وقارن عروض المتاجر الأخرى.'};
 export const storeDeskCopy=(locale:Locale)=>({ru,en,ar})[locale];

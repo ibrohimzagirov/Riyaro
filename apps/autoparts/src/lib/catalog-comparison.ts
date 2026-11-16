@@ -5,7 +5,7 @@ export type ComparisonIdentity = {
   packQuantity: number;
   variant: string;
 };
-type Comparable = { id: string; brand: string; partNumber: string; category: string; comparisonIdentity?: ComparisonIdentity | null };
+type Comparable = { id: string; brand: string; partNumber: string; category: string; partKind?:string; comparisonIdentity?: ComparisonIdentity | null };
 
 /** Explicit definitions for our synthetic fixtures, never inferred for imported stock. */
 export function fixtureComparison(offer: Comparable): ComparisonIdentity | null {
@@ -29,7 +29,7 @@ export function groupOffers<T extends Comparable>(offers: T[]): { key: string; o
       ['piece','set'].includes(identity.saleUnit) && Number.isSafeInteger(identity.packQuantity) &&
       identity.packQuantity > 0 && identity.variant?.trim() && offer.brand.trim() && offer.partNumber.trim();
     const key = complete
-      ? JSON.stringify([offer.brand.trim().toUpperCase(), offer.partNumber.trim().toUpperCase(), offer.category, identity.condition, identity.saleUnit, identity.packQuantity, identity.variant])
+      ? JSON.stringify([offer.brand.trim().toUpperCase(), offer.partNumber.trim().toUpperCase(), offer.category, offer.partKind??'unspecified', identity.condition, identity.saleUnit, identity.packQuantity, identity.variant])
       : JSON.stringify(['offer', offer.id]);
     const rows = groups.get(key);
     if (rows) rows.push(offer); else groups.set(key, [offer]);

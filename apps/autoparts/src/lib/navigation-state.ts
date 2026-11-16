@@ -2,6 +2,7 @@ export const appViews=['catalog','saved','store','cart','orders','seller','messa
 export type AppView=typeof appViews[number];
 export type NavigationState={view:AppView;orderId:string|null;requestId:string|null;sellerTab:string;query:string;brand:string;category:string;stockOnly:boolean;sort:string;city:string;vehicleId:string|null;publicBranchId?:string|null;publicOfferId?:string|null;detailOfferId?:string|null;requestedQuantity?:number;returnView?:'catalog'|'saved';condition?:string;partKind?:string};
 const uuid=(s:string|null)=>s&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s)?s:null;
+const vehicleRouteId=(s:string|null)=>uuid(s)||(s&&/^market-demo-vehicle-[a-z0-9-]{1,70}-[0-9]+$/.test(s)?s:null);
 const documentId=(s:string|null)=>uuid(s)||(s&&/^market-demo-[0-9]{3}-(?:order|selection)-[1-8]$/.test(s)?s:null);
 const safeId=(value:string|null|undefined)=>value&&/^[A-Za-z0-9_-]{1,100}$/.test(value)?value:null;
 const conditions=['new','used','remanufactured'];const kinds=['original','analog'];
@@ -21,12 +22,12 @@ export function routeUrl(state:NavigationState,searchId:string|null):string{
  if(categories.includes(state.category))p.set('category',state.category);if(state.stockOnly)p.set('stock','1');
  if(sorts.includes(state.sort)&&state.sort!=='relevance')p.set('sort',state.sort);
  if(['Riyadh','Jeddah','Dammam'].includes(state.city))p.set('city',state.city);
- p.set('vehicle',uuid(state.vehicleId)??'none');
+ p.set('vehicle',vehicleRouteId(state.vehicleId)??'none');
  return '/?'+p.toString();
 }
 export function parseRoute(search:string,privateSearch:{query?:unknown;brand?:unknown}|null):NavigationState|null{
  const p=new URLSearchParams(search),view=p.get('view');if(!appViews.includes(view as AppView))return null;
  return {...(p.get('return')==='saved'?{returnView:'saved' as const}:{}),...(view==='public-store'?{publicBranchId:safeId(p.get('branch')),publicOfferId:safeId(p.get('offer'))}:{}),...(safeId(p.get('detail'))?{detailOfferId:safeId(p.get('detail'))}:{}),...(/^[1-9][0-9]{0,2}$/.test(p.get('quantity')??'')?{requestedQuantity:Number(p.get('quantity'))}:{}),...(conditions.includes(p.get('condition')??'')?{condition:p.get('condition')!}:{}),...(kinds.includes(p.get('kind')??'')?{partKind:p.get('kind')!}:{}),view:view as AppView,orderId:documentId(p.get('order')),requestId:documentId(p.get('request')),sellerTab:tabs.includes(p.get('tab')??'')?p.get('tab')!:'inventory',
  query:typeof privateSearch?.query==='string'?privateSearch.query.slice(0,200):'',brand:typeof privateSearch?.brand==='string'?privateSearch.brand.slice(0,100):'',
- category:categories.includes(p.get('category')??'')?p.get('category')!:'',stockOnly:p.get('stock')==='1',sort:sorts.includes(p.get('sort')??'')?p.get('sort')!:'relevance',city:['Riyadh','Jeddah','Dammam'].includes(p.get('city')??'')?p.get('city')!:'',vehicleId:uuid(p.get('vehicle'))};
+ category:categories.includes(p.get('category')??'')?p.get('category')!:'',stockOnly:p.get('stock')==='1',sort:sorts.includes(p.get('sort')??'')?p.get('sort')!:'relevance',city:['Riyadh','Jeddah','Dammam'].includes(p.get('city')??'')?p.get('city')!:'',vehicleId:vehicleRouteId(p.get('vehicle'))};
 }

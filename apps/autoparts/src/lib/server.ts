@@ -1,3 +1,4 @@
+import {unexpectedErrorResponse} from './unexpected-error';
 import {productMessagingRoute} from './product-messaging';
 import {DEMO_WORKSHOP_USER,DEMO_WORKSHOP_MEMBERSHIP} from './demo-workshop';
 import {workshopRoute} from './workshop';
@@ -369,6 +370,6 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
     if (error instanceof TradingError) return json({ error: { code: error.code, ...(error.details ? { details: error.details } : {}) } }, error.status);
     if (error instanceof ApiError) return json({ error: { code: error.code, ...(error.fields ? { fields: error.fields } : {}) } }, error.status);
     // Database diagnostics may contain credentials or private row values; never echo them to clients.
-    return json({ error: { code: 'INTERNAL_ERROR' } }, 500);
+    return unexpectedErrorResponse(request.method);
   }
 }

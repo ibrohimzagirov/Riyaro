@@ -1,4 +1,7 @@
 "use client";
+import {orderReference} from '@/lib/order-reference';
+import {workshopFormErrors} from '@/lib/workshop-form';
+import WorkspaceNavigation from './WorkspaceNavigation';
 import WorkshopWorkspace from "./WorkshopWorkspace";
 import {
   useCallback,
@@ -37,6 +40,7 @@ import "./Workshop.css";
 
 type Tab =
   | "today"
+  | "repair"
   | "clients"
   | "search"
   | "purchases"
@@ -119,6 +123,8 @@ export default function WorkshopCabinet({
       state.active.key +
       ":" +
       state.active.selectedBranchId;
+  const [fieldErrors,setFieldErrors]=useState<Record<string,'required'|'invalid'>>({});
+  const focusInvalid=(name:string)=>requestAnimationFrame(()=>draftForm.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus());
   const [tab, setTab] = useState<Tab>("today"),
     [records, setRecords] = useState<WorkshopRecord[]>([]),
     [members, setMembers] = useState<{ id: string; name: string }[]>([]),
@@ -214,6 +220,7 @@ export default function WorkshopCabinet({
         [
           "today",
           "clients",
+          "repair",
           "search",
           "purchases",
           "partners",
@@ -277,6 +284,7 @@ export default function WorkshopCabinet({
     record?: WorkshopRecord,
     extra: Record<string, unknown> = {},
   ) {
+    setFieldErrors({});
     key.current = crypto.randomUUID();
     setError("");
     setNotice("");
@@ -311,6 +319,8 @@ export default function WorkshopCabinet({
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!edit || sending.current) return;
+    const issues=workshopFormErrors(edit.kind,edit.values,!!edit.id);setFieldErrors(issues);
+    if(Object.keys(issues).length){setError("WORKSHOP_INVALID");focusInvalid(Object.keys(issues)[0]);return;}
     sending.current = true;
     setBusy(true);
     setError("");
@@ -347,6 +357,8 @@ export default function WorkshopCabinet({
       if (r.record.kind === "vehicle") openVehicle(r.record.id);
     } catch (e) {
       setError(e instanceof ApiError ? e.code : "error");
+      const field=e instanceof ApiError?({WORKSHOP_PHONE:'phone',INVALID_VIN:'vin',WORKSHOP_ASSIGNEE:'assigneeId'} as Record<string,string>)[e.code]:undefined;
+      if(field){setFieldErrors({[field]:'invalid'});focusInvalid(field);}
     } finally {
       sending.current = false;
       setBusy(false);
@@ -502,8 +514,9 @@ export default function WorkshopCabinet({
   const nav: [Tab, typeof Wrench][] = [
     ["today", CalendarDays],
     ["clients", UsersRound],
-    ["search", Search],
+    ["repair", Wrench],
     ["purchases", ShoppingBag],
+    ["search", Search],
     ["partners", Handshake],
     ["messages", MessageSquare],
     ["settings", Settings2],
@@ -571,7 +584,7 @@ export default function WorkshopCabinet({
         ["", c("none")],
         ...orders
           .filter((o) => o.context?.vehicleId === edit?.values.vehicleId)
-          .map((o) => [o.id, o.id.slice(0, 8)] as [string, string]),
+          .map((o) => [o.id, orderReference(o.id)] as [string, string]),
       ];
     if (f === "unit")
       return [
@@ -595,23 +608,7 @@ export default function WorkshopCabinet({
   }
   return (
     <div className="content-width service-cabinet-shell">
-      <nav className="service-cabinet-nav" aria-label={c("title")}>
-        {nav
-          .filter(
-            ([id]) => !["purchases", "messages"].includes(id) || canPurchase,
-          )
-          .filter(([id]) => id !== "partners" || canPartner)
-          .map(([id, Icon]) => (
-            <button
-              key={id}
-              aria-current={tab === id ? "page" : undefined}
-              onClick={() => go(id)}
-            >
-              <Icon size={18} />
-              {c(id)}
-            </button>
-          ))}
-      </nav>
+      <WorkspaceNavigation locale={locale} label={c("title")} busy={busy} items={nav.filter(([id])=>!["purchases","messages"].includes(id)||canPurchase).filter(([id])=>id!=="partners"||canPartner).map(([id,icon])=>({id,label:c(id),icon,active:tab===id,onClick:()=>go(id)}))}/>
       <div className="service-cabinet-main">
         <div className="service-cabinet-heading">
           <div>
@@ -774,6 +771,7 @@ export default function WorkshopCabinet({
             )}
           </>
         )}
+        {tab === 'repair'&&<div className="service-cabinet-list">{records.filter(record=>record.kind==='visit'&&!record.archived&&['open','in_progress'].includes(record.data.status)).map(visit=>{const car=vehicles.find(item=>item.id===visit.data.vehicleId);return <button className="service-cabinet-row" key={visit.id} onClick={()=>{openVehicle(visit.data.vehicleId);}}><h3>{car?.data.description??c('none')}</h3><p>{visit.data.reason}</p><small>{c(visit.data.status)} · {visit.data.date}</small></button>;})}{!records.some(record=>record.kind==='visit'&&!record.archived&&['open','in_progress'].includes(record.data.status))&&<p className="service-cabinet-empty">{c('empty')}</p>}</div>}
         {tab === "clients" && !vehicle && (
           <>
             <label className="service-cabinet-field">
@@ -1163,7 +1161,7 @@ export default function WorkshopCabinet({
                   </p>
                   <p>
                     {c("price")}:{" "}
-                    {o.price ? formatMoney(o.price, locale) : c("unknown")} ·{" "}
+                    {o.price ? <bdi>{formatMoney(o.price, locale)} SAR</bdi> : c("unknown")} ·{" "}
                     {c("packContents")}: {o.salePackQuantity ?? 1} ·{" "}
                     {c("minimumPacks")}: {o.minimumSalePacks ?? 1}
                   </p>
@@ -1204,7 +1202,7 @@ export default function WorkshopCabinet({
                 </p>
                 <p>
                   {purchase.name[locale]} ·{" "}
-                  {formatMoney(purchase.price, locale)} × {purchase.quantity}
+                  <bdi>{formatMoney(purchase.price, locale)} SAR</bdi> × {purchase.quantity}
                 </p>
                 <p>
                   {records.find((r) => r.id === purchase.vehicleId)?.data
@@ -1260,7 +1258,7 @@ export default function WorkshopCabinet({
           />
         )}
         {tab === "partners" && canPartner && (
-          <WorkshopPartners
+          <WorkshopPartners showTitle={false}
             locale={locale}
             orders={orders}
             permissions={state.active.permissions}
@@ -1285,6 +1283,7 @@ export default function WorkshopCabinet({
         {edit && (
           <form
             ref={draftForm}
+            noValidate={!edit.values.archiveOnly}
             onSubmit={edit.values.archiveOnly ? saveArchive : save}
             className="service-cabinet-panel"
             aria-busy={busy}
@@ -1310,11 +1309,12 @@ export default function WorkshopCabinet({
                       "materials",
                       "waiting",
                     ].includes(f);
+                  const attributes={name:f,'aria-invalid':!!fieldErrors[f],'aria-describedby':fieldErrors[f]?`workshop-field-${f}-error`:undefined};
                   return (
                     <label key={f} className={textarea ? "wide" : ""}>
                       {c(f)}
                       {options ? (
-                        <select
+                        <select {...attributes}
                           value={edit.values[f] ?? ""}
                           onChange={(e) =>
                             setEdit({
@@ -1339,9 +1339,9 @@ export default function WorkshopCabinet({
                           ))}
                         </select>
                       ) : textarea ? (
-                        <textarea
+                        <textarea {...attributes}
                           value={edit.values[f] ?? ""}
-                          maxLength={f === "note" ? 4000 : 2000}
+                          maxLength={f === "note" ? 4000 : f === "work" ? 1000 : 2000}
                           dir="auto"
                           onChange={(e) =>
                             setEdit({
@@ -1351,7 +1351,7 @@ export default function WorkshopCabinet({
                           }
                         />
                       ) : (
-                        <input
+                        <input {...attributes}
                           value={edit.values[f] ?? ""}
                           type={
                             ["date", "dueDate"].includes(f)
@@ -1385,6 +1385,7 @@ export default function WorkshopCabinet({
                           }
                         />
                       )}
+                    {fieldErrors[f]&&<small className="branch-field-error" id={`workshop-field-${f}-error`}>{c(f)}: {c("field_"+fieldErrors[f])}</small>}
                     </label>
                   );
                 })}
@@ -1392,6 +1393,7 @@ export default function WorkshopCabinet({
                 <label className="wide">
                   {c("correction")}
                   <textarea
+                    name="correction" aria-invalid={!!fieldErrors.correction} aria-describedby={fieldErrors.correction?"workshop-correction-error":undefined}
                     value={edit.values.correction ?? ""}
                     required
                     maxLength={500}
@@ -1404,6 +1406,7 @@ export default function WorkshopCabinet({
                   />
                 </label>
               )}
+              {fieldErrors.correction&&<p id="workshop-correction-error" className="branch-field-error">{c("correction")}: {c("field_"+fieldErrors.correction)}</p>}
               {!edit.values.archiveOnly &&
                 ["customer", "vehicle"].includes(edit.kind) && (
                   <label className="wide">

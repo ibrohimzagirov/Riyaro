@@ -9,3 +9,9 @@ export const branchPermissions=['branches.read','branches.manage','stock.read','
 export const assignablePermissions=[...branchPermissions,'seller.orders','seller.inventory','seller.messages','seller.connector','workshop.crm','workshop.work','workshop.purchase','workshop.partnership','workshop.finance','partnership.manage','partnership.finance'];
 
 export type FirstBranchInput={name:string;address:string;pickupAvailable:boolean;workPhone?:string;hours?:string;district?:string;entranceNote?:string;latitude?:number|null;longitude?:number|null;locationConfirmed?:boolean};
+
+export function groupTeamMembers(members:TeamMember[]){
+ const people=new Map<string,{userId:string;name:string;memberships:TeamMember[]}>();
+ for(const member of members){let person=people.get(member.userId);if(!person){person={userId:member.userId,name:member.name,memberships:[]};people.set(member.userId,person);}person.memberships.push(member);}
+ return [...people.values()];
+}

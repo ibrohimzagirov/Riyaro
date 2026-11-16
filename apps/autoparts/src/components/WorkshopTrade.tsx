@@ -1,4 +1,6 @@
 "use client";
+import OrderIdentifier from './OrderIdentifier';
+import {orderReference} from '@/lib/order-reference';
 import { useEffect, useRef, useState } from "react";
 import type { Locale } from "@/lib/i18n";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -223,7 +225,7 @@ export default function WorkshopTrade({
               </p>
               <div className="service-cabinet-meta">
                 <span>{c(o.status)}</span>
-                <span>{formatMoney(o.quote.total, locale)}</span>
+                <span><bdi>{formatMoney(o.quote.total, locale)} SAR</bdi></span>
                 <span>{formatDate(o.createdAt, locale)}</span>
               </div>
             </button>
@@ -250,8 +252,9 @@ export default function WorkshopTrade({
           {selected.context?.description} · {selected.context?.visitReason}
         </p>
         <p className="service-cabinet-meta">
-          {c(selected.status)} · <bdi>{selected.id.slice(0, 8)}</bdi>
+          {c(selected.status)} · <bdi>{orderReference(selected.id)}</bdi>
         </p>
+        <OrderIdentifier id={selected.id} locale={locale}/>
         {!messagesOnly && (
           <>
             <div className="service-cabinet-list">
@@ -265,7 +268,7 @@ export default function WorkshopTrade({
                   <p>{line.name[locale]}</p>
                   <p>
                     {c("quantity")}: {line.quantity} · {c("price")}:{" "}
-                    {formatMoney(line.price, locale)}
+                    <bdi>{formatMoney(line.price, locale)} SAR</bdi>
                   </p>
                   <small>
                     {c("received")}:{" "}
@@ -282,9 +285,10 @@ export default function WorkshopTrade({
             </div>
             <p>
               <strong>
-                {c("total")}: {formatMoney(selected.quote.total, locale)}
+                {c("total")}: <bdi>{formatMoney(selected.quote.total, locale)} SAR</bdi>
               </strong>
             </p>
+            <p className="service-cabinet-note">{c("moneyBasis")}</p>
             <div className="service-cabinet-actions">
               {!store && selected.status === "awaiting_customer" && (
                 <button

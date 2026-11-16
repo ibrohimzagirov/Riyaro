@@ -1,4 +1,5 @@
 "use client";
+import {orderReference} from '@/lib/order-reference';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {MessageSquare,Package} from 'lucide-react';
 import type {Locale} from '@/lib/i18n';
@@ -47,7 +48,7 @@ export default function UnifiedMessages({locale,context,user,accountKey,target,o
  {!loading&&!error&&!rows.length&&<p>{context==='seller'?c.emptySeller:c.empty}</p>}
  {rows.map(item=>{const product=item.kind==='product'?item.row:null;const order=item.kind==='order'?item.row:null;const name=context==='seller'?item.row.buyerName:product?product.snapshot.storeName[locale]:order!.storeName[locale];const active=product?target===product.id:orderTarget?.orderId===order!.orderId&&orderTarget.context===order!.context;return <button className="unified-inbox-row" key={item.key} aria-current={active?'true':undefined} onClick={()=>product?onProduct(product.id):onOrder({orderId:order!.orderId,context:order!.context})}>
  <span className="unified-inbox-thumbnail">{product?.snapshot.photos?.[0]?<img src={product.snapshot.photos[0]} alt="" width={48} height={48}/>:product?<Package size={23}/>:<MessageSquare size={23}/>}</span>
- <span className="unified-inbox-copy"><strong>{name}</strong><span>{product?product.snapshot.name[locale]:c.order+' · '+order!.orderId.slice(0,8)}</span><small className="product-chat-preview" dir="auto">{product?product.latest?.text:order!.latestMessage.text}</small></span>
+ <span className="unified-inbox-copy"><strong>{name}</strong><span>{product?product.snapshot.name[locale]:c.order+' · '+orderReference(order!.orderId)}</span><small className="product-chat-preview" dir="auto">{product?product.latest?.text:order!.latestMessage.text}</small></span>
  <span className="unified-inbox-meta"><time dateTime={item.time}>{formatDate(item.time,locale)}</time>{!!item.row.unreadCount&&<b aria-label={c.unread}>{formatNumber(item.row.unreadCount,locale)}</b>}</span>
  </button>;})}
  {(products?.nextBefore||orders?.nextCursor)&&<button disabled={loading} onClick={()=>void refresh(true)}>{c.more}</button>}
