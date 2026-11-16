@@ -2,3 +2,37 @@
 .fitment-open-request{min-height:44px;margin-block-start:8px;text-decoration:underline;text-underline-offset:3px}.vin-request-list .history-load-more{justify-self:center;margin-block:16px;min-height:44px}
 
 }
+
+html .native-app .selection-detail-page{max-width:1080px;margin-inline:auto;padding-block:24px 40px}
+html .native-app .selection-detail-page>.section-heading{margin-bottom:12px;align-items:flex-start}
+html .native-app .selection-detail-page>.section-heading h1{font-size:26px;line-height:1.3}
+html .native-app .selection-detail-page>.section-heading p{max-width:65ch;font-size:14px;line-height:1.6;margin-top:8px}
+html .native-app .selection-detail-page>.secondary-button{margin-bottom:16px;min-height:44px}
+html .native-app .selection-detail-page .vin-request-list{grid-template-columns:minmax(0,1fr)}
+html .native-app .selection-sheet{min-width:0;padding:clamp(18px,3vw,32px);background:var(--white);border:1px solid var(--line);border-radius:22px}
+html .native-app .selection-sheet-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding-bottom:24px;border-bottom:1px solid var(--line)}
+html .native-app .selection-sheet-heading h2{font-size:clamp(24px,3vw,32px);line-height:1.3;overflow-wrap:anywhere;margin-block:8px}
+html .native-app .selection-sheet-heading p{margin-block:8px}
+html .native-app .selection-sheet-heading>div>span,html .native-app .selection-sheet-heading time{color:var(--muted);font-size:13px}
+html .native-app .selection-state{display:inline-block;background:var(--soft);color:var(--ink);border-radius:30px;padding:9px 14px;font-size:13px;line-height:1.5;max-width:45%}
+html .native-app .selection-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-block:24px}
+html .native-app .selection-facts dt{color:var(--muted);font-size:13px;margin-bottom:8px}
+html .native-app .selection-facts dd{margin:0;line-height:1.6;font-size:15px;overflow-wrap:anywhere}
+html .native-app .selection-facts .selection-secondary{font-size:13px;color:var(--muted);margin-top:5px;max-width:45ch}
+html .native-app .selection-message{padding-block:20px;border-top:1px solid var(--line)}
+html .native-app .selection-message h3{font-size:14px;margin-bottom:10px}
+html .native-app .selection-message p,html .native-app .selection-history p{font-size:15px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+html .native-app .selection-message small,html .native-app .selection-history small{display:block;font-size:12px;color:var(--muted);line-height:1.6;margin-top:8px}
+html .native-app .selection-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding-top:20px;border-top:1px solid var(--line)}
+html .native-app .selection-actions button{min-height:48px;white-space:normal}
+html .native-app .selection-history{margin-top:20px;border-top:1px solid var(--line);font-size:13px}
+html .native-app .selection-history summary{cursor:pointer;min-height:48px;align-content:center}
+html .native-app .selection-history li{padding-block:14px}
+html .native-app .selection-demo{display:block;color:var(--muted);font-size:12px;line-height:1.6;margin-top:24px}
+@media(max-width:600px){
+ html .native-app .selection-sheet-heading{flex-direction:column;gap:14px}
+ html .native-app .selection-state{max-width:100%}
+ html .native-app .selection-facts{grid-template-columns:minmax(0,1fr);gap:20px}
+ html .native-app .selection-actions{display:grid;grid-template-columns:minmax(0,1fr)}
+ html .native-app .selection-actions button{width:100%}
+}

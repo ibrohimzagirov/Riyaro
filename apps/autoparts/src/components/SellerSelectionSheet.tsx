@@ -1,0 +1,28 @@
+import type {Locale} from '@/lib/i18n';
+import {translate} from '@/lib/i18n';
+import type {FitmentRequest} from '@/lib/vehicle-types';
+import {formatDate,formatMoney} from '@/lib/format';
+import {vehicleCopy} from '@/lib/vehicle-copy';
+import {comparisonSnapshotText} from '@/lib/trading-quality-copy';
+
+const copy={
+ ru:{title:'Заявка на подбор',back:'Все заявки',part:'Покупатель ищет',buyer:'Покупатель',vehicle:'Автомобиль',missing:'Машина и VIN не указаны',askVin:'Уточните машину и VIN у покупателя, прежде чем подтверждать совместимость.',message:'Сообщение покупателя',latest:'Последний ответ',history:'История заявки',offer:'Предложить деталь',ask:'Уточнить у покупателя',unavailable:'Нет предложения',submitted:'Нужен ваш ответ',need_info:'Ждём уточнений покупателя',confirmed:'Предложение отправлено',closed:'Предложения нет',converted:'Создан заказ',openOrder:'Открыть заказ',hint:'Покупатель просит подобрать деталь. Цена и количество согласуются после выбора предложения.',branch:'Филиал',valid:'Предложение действует до',onRequest:'Цена по запросу'},
+ en:{title:'Part request',back:'All requests',part:'The buyer is looking for',buyer:'Buyer',vehicle:'Vehicle',missing:'Vehicle and VIN not provided',askVin:'Ask the buyer for the vehicle and VIN before confirming fitment.',message:'Buyer’s message',latest:'Latest reply',history:'Request history',offer:'Offer a part',ask:'Ask the buyer',unavailable:'No offer available',submitted:'Your reply is needed',need_info:'Waiting for buyer details',confirmed:'Offer sent',closed:'No offer available',converted:'Order created',openOrder:'Open order',hint:'The buyer needs help finding a part. Price and quantity are agreed after selecting an offer.',branch:'Branch',valid:'Offer valid until',onRequest:'Price on request'},
+ ar:{title:'طلب البحث عن قطعة',back:'كل الطلبات',part:'القطعة المطلوبة',buyer:'المشتري',vehicle:'السيارة',missing:'لم تُذكر السيارة أو رقم الهيكل',askVin:'اطلب بيانات السيارة ورقم الهيكل من المشتري قبل تأكيد التوافق.',message:'رسالة المشتري',latest:'آخر رد',history:'سجل الطلب',offer:'اقتراح قطعة',ask:'استفسار من المشتري',unavailable:'لا يوجد عرض',submitted:'بانتظار ردك',need_info:'بانتظار تفاصيل من المشتري',confirmed:'تم إرسال العرض',closed:'لا يوجد عرض',converted:'تم إنشاء طلب شراء',openOrder:'فتح طلب الشراء',hint:'يبحث المشتري عن قطعة. يُتفق على السعر والكمية بعد اختيار العرض.',branch:'الفرع',valid:'العرض صالح حتى',onRequest:'السعر عند الطلب'}
+};
+export const selectionCopy=(locale:Locale)=>copy[locale];
+export default function SellerSelectionSheet({request,locale,onReply,onOpenOrder}:{request:FitmentRequest;locale:Locale;onReply:(decision:'confirmed'|'need_info'|'unavailable')=>void;onOpenOrder?:(id:string)=>void}){
+ const c=copy[locale];const v=request.vehicle;const category=request.category?(request.category==='oils'?vehicleCopy(locale,'oil'):translate(locale,request.category)):'';
+ const events=request.history.filter(e=>e.decision!=='submitted').sort((a,b)=>a.version-b.version);const latest=events.at(-1);
+ const eventContent=(event:typeof events[number])=><><p dir="auto">{event.message}</p>{event.offer&&<p><bdi>{event.offer.brand} · {event.offer.partNumber}</bdi> · <bdi>{event.offer.price===null?c.onRequest:`${formatMoney(event.offer.price,locale)} ${event.offer.currency}`}</bdi><small>{comparisonSnapshotText(locale,event.offer.comparisonIdentity)}</small></p>}{event.validUntil&&<small>{c.valid}: {formatDate(event.validUntil,locale)}</small>}<small>{event.actorName} · {formatDate(event.createdAt,locale)}</small></>;
+ const status=request.linkedOrderId?c.converted:request.status==='unavailable'?c.closed:c[request.status];
+ return <article className="selection-sheet">
+  <header className="selection-sheet-heading"><div><span>{c.part}</span><h2 dir="auto">{request.query||category}</h2>{category&&category!==request.query&&<p>{category}</p>}<time dateTime={request.createdAt}>{formatDate(request.createdAt,locale)}</time></div><span className="selection-state">{status}</span></header>
+  <dl className="selection-facts"><div><dt>{c.buyer}</dt><dd dir="auto">{request.buyerName}</dd><dd className="selection-secondary">{translate(locale,request.city)}</dd></div>{request.branch&&<div><dt>{c.branch}</dt><dd dir="auto">{request.branch.name}</dd></div>}<div><dt>{c.vehicle}</dt><dd dir="auto">{v?([v.details.make,v.details.model,v.details.year,v.details.engine].filter(Boolean).join(' · ')||v.nickname):c.missing}</dd>{v?<><dd><bdi dir="ltr">VIN: {v.vin}</bdi></dd>{(['body','transmission','trim'] as const).filter(key=>v.details[key]).map(key=><dd className="selection-secondary" key={key}>{vehicleCopy(locale,key)}: {v.details[key]}</dd>)}</>:<dd className="selection-secondary">{c.askVin}</dd>}</div></dl>
+  {request.message&&<section className="selection-message"><h3>{c.message}</h3><p dir="auto">{request.message}</p></section>}
+  {latest&&<section className="selection-message selection-latest"><h3>{c.latest}</h3>{eventContent(latest)}</section>}
+  <footer className="selection-actions">{request.linkedOrderId?onOpenOrder&&<button className="primary-button" onClick={()=>onOpenOrder(request.linkedOrderId!)}>{c.openOrder}</button>:<><button className="primary-button" onClick={()=>onReply('confirmed')}>{c.offer}</button><button className="secondary-button" onClick={()=>onReply('need_info')}>{c.ask}</button><button className="text-button" onClick={()=>onReply('unavailable')}>{c.unavailable}</button></>}</footer>
+  {events.length>1&&<details className="selection-history"><summary>{c.history} · {events.length}</summary><ol>{events.map(event=><li key={event.id}>{eventContent(event)}</li>)}</ol></details>}
+  <small className="selection-demo">{vehicleCopy(locale,'demoNotice')}</small>
+ </article>;
+}
