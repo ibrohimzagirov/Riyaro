@@ -1,7 +1,7 @@
 "use client";
 import {orderReference} from '@/lib/order-reference';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {MessageSquare,Package} from 'lucide-react';
+import {MessageSquare,Package,RefreshCw} from 'lucide-react';
 import type {Locale} from '@/lib/i18n';
 import type {ProductConversation} from '@/lib/product-message-types';
 import {productMessageCopy,productMessageError} from '@/lib/product-message-copy';
@@ -40,10 +40,9 @@ export default function UnifiedMessages({locale,context,user,accountKey,target,o
  useEffect(()=>{void refresh();const timer=setInterval(()=>{if(document.visibilityState==='visible')void refresh(false,true);},15000);return()=>{controller.current?.abort();pending.current=false;clearInterval(timer);};},[refresh]);
  const rows=unifiedConversations(products?.threads??[],orders?.threads??[]),selected=Boolean(target||orderTarget);
  const updated=useCallback(()=>{void refresh();},[refresh]);
- return <section className="content-width product-chat-section unified-messages"><header><h1>{c.products}</h1><button className="secondary-button" disabled={loading} onClick={()=>void refresh()}>{c.retry}</button></header>
- {error&&<p role="alert">{error}</p>}
+ return <section className="content-width product-chat-section unified-messages" aria-label={c.products}>
  <div className={'product-chat-layout '+(selected?'has-thread':'')}>
- <aside className="product-chat-inbox" aria-label={c.products}>
+ <aside className="product-chat-inbox" aria-label={c.products}><header className="chat-inbox-heading"><h1>{c.products}</h1><button className="icon-button" aria-label={c.retry} disabled={loading} onClick={()=>void refresh()}><RefreshCw size={19}/></button></header>{error&&<p role="alert">{error}</p>}<div className="unified-inbox-list">
  {loading&&!products&&!orders&&<p role="status">{c.loading}</p>}
  {!loading&&!error&&!rows.length&&<p>{context==='seller'?c.emptySeller:c.empty}</p>}
  {rows.map(item=>{const product=item.kind==='product'?item.row:null;const order=item.kind==='order'?item.row:null;const name=context==='seller'?item.row.buyerName:product?product.snapshot.storeName[locale]:order!.storeName[locale];const active=product?target===product.id:orderTarget?.orderId===order!.orderId&&orderTarget.context===order!.context;return <button className="unified-inbox-row" key={item.key} aria-current={active?'true':undefined} onClick={()=>product?onProduct(product.id):onOrder({orderId:order!.orderId,context:order!.context})}>
@@ -52,7 +51,7 @@ export default function UnifiedMessages({locale,context,user,accountKey,target,o
  <span className="unified-inbox-meta"><time dateTime={item.time}>{formatDate(item.time,locale)}</time>{!!item.row.unreadCount&&<b aria-label={c.unread}>{formatNumber(item.row.unreadCount,locale)}</b>}</span>
  </button>;})}
  {(products?.nextBefore||orders?.nextCursor)&&<button disabled={loading} onClick={()=>void refresh(true)}>{c.more}</button>}
- </aside>
+ </div></aside>
  {target?<ProductThreadPanel key={target} id={target} locale={locale} context={context} drafts={drafts} onBack={()=>onProduct(null)} onBusy={onBusy} canReply={canReply} onRead={updated}/>:orderTarget?<ConversationPanel key={orderTarget.context+':'+orderTarget.orderId} locale={locale} user={user} draftAccountId={accountKey} target={orderTarget} drafts={orderDrafts} onBack={()=>onOrder(null)} onRead={updated} onChanged={updated} onBusy={onBusy}/>:<div className="product-chat-select"><MessageSquare size={32}/><p>{c.select}</p></div>}
  </div></section>;
 }
