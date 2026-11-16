@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useRef,useState,type RefObject} from 'react';
+import SelectionChatCard from './SelectionChatCard';
 import {ArrowLeft,Send} from 'lucide-react';
 import type {Locale} from '@/lib/i18n';
 import {translate} from '@/lib/i18n';
@@ -11,7 +12,7 @@ type ChatMessage={id:string;senderName:string;senderContext:'buyer'|'seller';tex
 type Page={request:FitmentRequest;messages:ChatMessage[];nextBefore:string|null};
 export type SelectionDrafts=RefObject<Record<string,{text:string;key?:string;attempt?:string}>>;
 export const selectionChatCopy=(locale:Locale)=>({ru:{chat:'Переписка по заявке',open:'Перейти в сообщения',back:'Назад',send:'Отправить',write:'Сообщение',more:'Ранее',request:'Заявка',empty:'Напишите сообщение покупателю или магазину.'},en:{chat:'Request conversation',open:'Open messages',back:'Back',send:'Send',write:'Message',more:'Earlier',request:'Request',empty:'Write to the buyer or store.'},ar:{chat:'محادثة الطلب',open:'فتح الرسائل',back:'رجوع',send:'إرسال',write:'رسالة',more:'الأقدم',request:'الطلب',empty:'اكتب رسالة للمشتري أو المتجر.'}}[locale]);
-export default function SelectionMessages({id,context,locale,drafts,onBack,onBusy,onChanged}:{id:string;context:'buyer'|'seller';locale:Locale;drafts:SelectionDrafts;onBack:()=>void;onBusy:(busy:boolean)=>void;onChanged:()=>void}){
+export default function SelectionMessages({id,context,locale,drafts,onBack,onBusy,onChanged,onOpenRequest}:{id:string;context:'buyer'|'seller';locale:Locale;drafts:SelectionDrafts;onBack:()=>void;onBusy:(busy:boolean)=>void;onChanged:()=>void;onOpenRequest:(id:string)=>void}){
  const c=selectionChatCopy(locale),key=context+':'+id;const [data,setData]=useState<Page|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[text,setText]=useState(drafts.current[key]?.text??'');
  const scroll=useRef<HTMLDivElement>(null),bottom=useRef(true),pending=useRef(false),live=useRef(true),abort=useRef<AbortController|null>(null);
  const path=`fitment/requests/${encodeURIComponent(id)}/messages?context=${context}`;
@@ -28,6 +29,7 @@ export default function SelectionMessages({id,context,locale,drafts,onBack,onBus
  const messages=[...legacy,...(data?.messages??[])].sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt)||a.id.localeCompare(b.id));
  return <div className="product-chat-thread"><header><button className="icon-button" aria-label={c.back} disabled={busy} onClick={onBack}><ArrowLeft size={20}/></button><div className="product-thread-person"><strong>{r?(context==='seller'?r.buyerName:r.storeName[locale]):c.chat}</strong><small>{r?.query??c.chat}</small></div></header>
  {error&&<p className="error-box" role="alert">{vehicleError(locale,error)}</p>}
- <div className="product-chat-history" ref={scroll} onScroll={()=>{const el=scroll.current;if(el)bottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;}}>{loading&&<p role="status">{translate(locale,'loading')}</p>}{r&&<div className="product-chat-attachment"><strong>{c.request}: {r.query||translate(locale,r.category??'')}</strong></div>}{data?.nextBefore&&<button className="text-button" disabled={busy} onClick={()=>void more()}>{c.more}</button>}{messages.map(m=><article key={m.id} className={m.senderContext===context?'own':''}><small>{m.senderName}</small><p dir="auto">{m.text}</p><time dateTime={m.createdAt}>{formatDate(m.createdAt,locale)}</time></article>)}{!loading&&!messages.length&&<p>{c.empty}</p>}</div>
+ {r&&<div className="selection-chat-context"><SelectionChatCard request={r} locale={locale} onOpen={onOpenRequest} disabled={busy}/></div>}
+ <div className="product-chat-history" ref={scroll} onScroll={()=>{const el=scroll.current;if(el)bottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;}}>{loading&&<p role="status">{translate(locale,'loading')}</p>}{data?.nextBefore&&<button className="text-button" disabled={busy} onClick={()=>void more()}>{c.more}</button>}{messages.map(m=><article key={m.id} className={m.senderContext===context?'own':''}><small>{m.senderName}</small><p dir="auto">{m.text}</p><time dateTime={m.createdAt}>{formatDate(m.createdAt,locale)}</time></article>)}{!loading&&!messages.length&&<p>{c.empty}</p>}</div>
  <form className="product-chat-composer" onSubmit={e=>{e.preventDefault();void send();}}><label>{c.write}<textarea aria-label={c.write} dir="auto" maxLength={2000} value={text} disabled={busy||!data} onChange={e=>{setText(e.target.value);drafts.current[key]={...drafts.current[key],text:e.target.value};}}/></label><div><button className="primary-button" disabled={busy||!text.trim()||!data} type="submit"><Send size={18}/>{c.send}</button></div></form></div>;
 }
