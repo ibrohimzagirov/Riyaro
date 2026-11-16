@@ -3,13 +3,14 @@
 .native-app.store-mode .store-branch-context{padding-block:18px 6px}
 .native-app.store-mode .store-branch-context .branch-selector--compact{display:flex;align-items:center;gap:14px;width:min(100%,520px);max-width:none;padding:12px 16px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--white);box-shadow:none}
 .native-app.store-mode .branch-selector--compact>svg{display:block;width:22px;height:22px;color:var(--green)}
-.native-app.store-mode .branch-selector--compact>div{flex:1;min-width:0}
+.native-app.store-mode .branch-selector--compact>div{flex:1;min-width:0;display:grid;gap:6px}
 .native-app.store-mode .branch-selector--compact label{display:block;margin:0;font-size:12px;line-height:1.5;font-weight:600;color:var(--muted)}
 .native-app.store-mode .branch-select-control{position:relative;display:block}
-.native-app.store-mode .branch-select-control>svg{position:absolute;inset-inline-end:0;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted)}
-.native-app.store-mode .branch-selector--compact select{appearance:none;-webkit-appearance:none;display:block;width:100%;max-width:100%;min-width:0;min-height:44px;margin:0;padding:7px 28px 7px 0;padding-inline-start:0;padding-inline-end:28px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:16px;font-weight:600;line-height:1.5;cursor:pointer;text-overflow:ellipsis}
+.native-app.store-mode .branch-select-control>svg{position:absolute;inset-inline-end:12px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted)}
+.native-app.store-mode .branch-selector--compact select{appearance:none;-webkit-appearance:none;display:block;width:100%;max-width:100%;min-width:0;min-height:44px;margin:0;padding:7px 12px;padding-inline-end:38px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:16px;font-weight:600;line-height:1.5;cursor:pointer;text-overflow:ellipsis}
 .native-app.store-mode .branch-selector--compact small{display:block;margin:0;color:var(--muted);font-size:12px;line-height:1.5}
-.native-app.store-mode .branch-selector--compact select:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+/* Keep keyboard focus inside the control, clear of both text rows. */
+.native-app.store-mode .branch-selector--compact select:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .native-app.store-mode .branch-selector--compact select:disabled{cursor:wait;opacity:.55}
 .native-app.store-mode .buyer-search-intro{padding-block:26px 20px;background:transparent;color:var(--ink)}
 .native-app.store-mode .buyer-search-intro>.content-width{max-width:1400px}
