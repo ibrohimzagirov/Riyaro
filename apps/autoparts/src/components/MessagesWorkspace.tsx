@@ -69,8 +69,8 @@ export default function MessagesWorkspace({locale,user,target,onSelect,drafts,on
   </section>;
 }
 
-type PanelProps={locale:Locale;user:TradingUser;target:MessageTarget;drafts:RefObject<MessageDraftStore>;onBack:()=>void;onRead:(orderId:string,context:MessageContext,count:number)=>void;onChanged:()=>void;onBusy:(busy:boolean)=>void};
-function ConversationPanel({locale,user,target,drafts,onBack,onRead,onChanged,onBusy}:PanelProps){
+type PanelProps={draftAccountId?:string;locale:Locale;user:TradingUser;target:MessageTarget;drafts:RefObject<MessageDraftStore>;onBack:()=>void;onRead:(orderId:string,context:MessageContext,count:number)=>void;onChanged:()=>void;onBusy:(busy:boolean)=>void};
+export function ConversationPanel({locale,user,target,drafts,onBack,onRead,onChanged,onBusy,draftAccountId=user.id}:PanelProps){
   const t=(key:string)=>translate(locale,key);
   const draftKey=`${target.context}:${target.orderId}`;
   const [,rerender]=useState(0);
@@ -96,8 +96,8 @@ function ConversationPanel({locale,user,target,drafts,onBack,onRead,onChanged,on
   const readRequest=useRef<AbortController|null>(null);
   const observedIds=useRef(new Set<string>());
   const readTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
-  const readDraft=useCallback(()=>drafts.current.accountId===user.id?drafts.current.entries[draftKey]??emptyDraft():emptyDraft(),[drafts,user.id,draftKey]);
-  const updateDraft=useCallback((next:Draft)=>{if(drafts.current.accountId!==user.id)return;drafts.current.entries[draftKey]=next;if(live.current)rerender(n=>n+1);},[drafts,user.id,draftKey]);
+  const readDraft=useCallback(()=>drafts.current.accountId===draftAccountId?drafts.current.entries[draftKey]??emptyDraft():emptyDraft(),[drafts,draftAccountId,draftKey]);
+  const updateDraft=useCallback((next:Draft)=>{if(drafts.current.accountId!==draftAccountId)return;drafts.current.entries[draftKey]=next;if(live.current)rerender(n=>n+1);},[drafts,draftAccountId,draftKey]);
   const draft=readDraft();
   const path=`orders/${encodeURIComponent(target.orderId)}/messages`;
   const atBottom=()=>{const element=scroll.current;return !element||element.scrollHeight-element.scrollTop-element.clientHeight<90;};

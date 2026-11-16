@@ -1,1 +1,39 @@
 .product-chat-section{padding-block:24px 60px}.product-chat-section>header,.product-chat-thread>header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-block-end:20px}.product-chat-layout{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:24px}.product-chat-inbox,.product-chat-thread,.product-chat-card{background:var(--white);border:1px solid var(--line);border-radius:18px;min-width:0}.product-chat-inbox{align-self:start;overflow:hidden}.product-chat-inbox>p{padding:20px}.product-chat-inbox>button{display:flex;flex-direction:column;align-items:flex-start;text-align:start;width:100%;padding:18px;gap:7px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.product-chat-inbox>button[aria-current=true]{background:var(--soft)}.product-chat-inbox small,.product-chat-card small,.product-chat-card dt,.product-chat-composer small,.product-chat-history time{color:var(--muted)}.product-chat-preview{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}.product-chat-inbox b{border-radius:20px;background:var(--green);color:var(--white);padding:3px 10px}.product-chat-thread{padding:22px;scroll-margin-block-start:130px}.product-chat-card{padding:18px;margin-block:14px;overflow-wrap:anywhere}.product-chat-heading{display:flex;align-items:center;gap:14px;margin-block:12px}.product-chat-heading img{object-fit:contain;border-radius:12px}.product-chat-card h3{margin:0 0 7px}.product-chat-card dl>div{display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,1.5fr);gap:14px;margin-block:10px}.product-chat-card dd{margin:0}.product-chat-card small{display:block;line-height:1.65}.product-chat-history{display:flex;flex-direction:column;gap:14px;margin-block:20px}.product-chat-history article{padding:15px;border:1px solid var(--line);border-radius:16px;max-width:90%;align-self:flex-start;overflow-wrap:anywhere;background:var(--paper)}.product-chat-history article.own{align-self:flex-end;background:var(--soft)}.product-chat-history p{white-space:pre-wrap;margin-block:10px}.product-chat-history time{font-size:12px}.product-chat-tail{height:2px}.product-chat-composer label{display:flex;flex-direction:column;gap:10px;font-weight:600}.product-chat-composer textarea{width:100%;padding:14px;resize:vertical;background:var(--white);color:inherit;border:1px solid var(--line);border-radius:12px;font:inherit}.product-chat-composer>div{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-top:12px}.product-chat-select{padding:25px}.product-message-tabs{display:flex;gap:10px;padding-block:20px 0;flex-wrap:wrap}.product-message-tabs button{min-height:44px}.product-chat-layout button:focus-visible,.product-chat-composer textarea:focus-visible{outline:3px solid var(--green);outline-offset:3px}.product-contact-button{margin-block:12px}.product-chat-section h1{font-size:28px}.product-chat-section button,.product-chat-thread button{min-height:44px}@media(max-width:900px){.product-chat-layout{grid-template-columns:1fr}.product-chat-layout.has-thread .product-chat-inbox{display:none}.product-chat-layout:not(.has-thread) .product-chat-select{display:none}.product-chat-thread{padding:14px}.product-chat-card{padding:14px}.product-chat-card dl>div{grid-template-columns:1fr;gap:4px}.product-chat-history article{max-width:95%}.product-chat-section h1{font-size:22px}}
+
+/* One inbox; the part travels with the conversation as a compact attachment. */
+.unified-messages .product-chat-layout{grid-template-columns:minmax(250px,340px) minmax(0,1fr);align-items:start}
+.unified-messages .unified-inbox-row{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px 12px;padding:16px;text-align:start}
+.unified-inbox-thumbnail{width:48px;height:48px;display:grid;place-items:center;border-radius:10px;background:var(--soft);color:var(--green);overflow:hidden}
+.unified-inbox-thumbnail img{width:100%;height:100%;object-fit:contain}
+.unified-inbox-copy{min-width:0;display:grid;gap:5px;line-height:1.45}
+.unified-inbox-copy>span{font-size:13px;color:var(--muted)}
+.unified-inbox-copy .product-chat-preview{display:block;max-width:100%}
+.unified-inbox-meta{grid-column:2;display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:11px}
+.unified-inbox-meta b{font-size:12px}
+.unified-messages .product-chat-select{display:grid;justify-items:center;align-content:center;min-height:250px;color:var(--muted);text-align:center}
+.product-chat-history>.product-chat-attachment,.product-chat-attachment{width:100%;max-width:360px;box-sizing:border-box;background:var(--soft);padding:14px;margin:0;border-radius:14px;align-self:flex-start}
+.product-chat-attachment-link{display:flex;align-items:center;gap:12px;min-width:0;text-decoration:none;color:var(--ink);padding:8px 0;margin:6px 0;border-radius:8px}
+.product-chat-thumbnail{display:grid;place-items:center;flex:0 0 64px;inline-size:64px;block-size:64px;background:var(--white);border-radius:10px;overflow:hidden;color:var(--green)}
+.product-chat-thumbnail img{width:100%;height:100%;object-fit:contain}
+.product-chat-attachment-copy{min-width:0;flex:1;display:grid;gap:5px;line-height:1.45}
+.product-chat-attachment-copy>bdi{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.product-chat-attachment-copy>span{font-weight:650;font-size:14px}
+.product-chat-attachment-link>svg{flex-shrink:0;color:var(--muted)}
+.product-chat-attachment>small{font-size:11px}
+.product-chat-attachment details{margin-top:8px;font-size:12px}
+.product-chat-attachment summary{cursor:pointer;min-height:32px;display:flex;align-items:center;color:var(--green);border-radius:6px}
+.product-chat-attachment summary::after{content:'+';margin-inline-start:auto}
+.product-chat-attachment details[open] summary::after{content:'−'}
+.product-chat-attachment dd{font-size:12px}
+.unified-messages .conversation-panel{min-width:0}
+.unified-messages .conversation-back{display:inline-flex}
+@media(max-width:900px){
+ .unified-messages .product-chat-layout{grid-template-columns:minmax(0,1fr)}
+ .unified-messages .product-chat-select{display:none}
+ .unified-messages .product-chat-thread{padding:16px}
+}
+@media(max-width:420px){
+ .product-chat-attachment-link{gap:9px}
+ .product-chat-thumbnail{flex-basis:52px;inline-size:52px;block-size:52px}
+ .unified-messages .unified-inbox-row{padding:14px}
+}
