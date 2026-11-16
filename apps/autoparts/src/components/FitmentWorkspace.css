@@ -23,8 +23,8 @@ html .native-app .selection-message{padding-block:20px;border-top:1px solid var(
 html .native-app .selection-message h3{font-size:14px;margin-bottom:10px}
 html .native-app .selection-message p,html .native-app .selection-history p{font-size:15px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
 html .native-app .selection-message small,html .native-app .selection-history small{display:block;font-size:12px;color:var(--muted);line-height:1.6;margin-top:8px}
-html .native-app .selection-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding-top:20px;border-top:1px solid var(--line)}
-html .native-app .selection-actions button{min-height:48px;white-space:normal}
+html .native-app .selection-actions{display:flex;gap:12px;align-items:stretch;flex-wrap:nowrap;padding-top:20px;border-top:1px solid var(--line)}
+html .native-app .selection-actions button{min-height:48px;white-space:normal;min-width:0;text-decoration:none}
 html .native-app .selection-history{margin-top:20px;border-top:1px solid var(--line);font-size:13px}
 html .native-app .selection-history summary{cursor:pointer;min-height:48px;align-content:center}
 html .native-app .selection-history li{padding-block:14px}
@@ -33,6 +33,10 @@ html .native-app .selection-demo{display:block;color:var(--muted);font-size:12px
  html .native-app .selection-sheet-heading{flex-direction:column;gap:14px}
  html .native-app .selection-state{max-width:100%}
  html .native-app .selection-facts{grid-template-columns:minmax(0,1fr);gap:20px}
- html .native-app .selection-actions{display:grid;grid-template-columns:minmax(0,1fr)}
- html .native-app .selection-actions button{width:100%}
+ html .native-app .selection-actions{display:flex;gap:8px}
+ html .native-app .selection-actions button{flex:1 1 0;width:auto;padding:10px 6px;font-size:12px;line-height:1.4}
 }
+
+html .native-app .selection-offer{border-top:1px solid var(--line);padding-block:20px;display:grid;gap:8px}
+html .native-app .selection-offer h3{font-size:14px;color:var(--muted)}
+html .native-app .selection-offer strong{font-size:22px}

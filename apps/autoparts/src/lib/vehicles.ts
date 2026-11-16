@@ -177,7 +177,8 @@ export async function getFitmentEvidence(client: PoolClient, userId: string, veh
 async function requestView(client: PoolClient, row: Record<string, unknown>): Promise<FitmentRequest> {
   const history: FitmentRequestEvent[] = (await client.query(`SELECT id::text,version,decision,actor_id AS "actorId",actor_name AS "actorName",actor_role AS "actorRole",message,
     offer_binding AS offer,evidence,valid_until AS "validUntil",created_at AS "createdAt" FROM fitment_request_events WHERE request_id=$1 ORDER BY version`, [row.id])).rows.map(e => ({ ...e, validUntil: e.validUntil ? iso(e.validUntil) : null, createdAt: iso(e.createdAt) }));
-  return { id: row.id as string, buyerId: row.buyer_id as string, buyerName: row.buyer_name as string, organizationId: row.organization_id as string,
+  const chat=(await client.query('SELECT text,created_at AS "createdAt" FROM selection_messages WHERE request_id=$1 ORDER BY id DESC LIMIT 1',[row.id])).rows[0];
+  return { chatLatest:chat?{text:chat.text,createdAt:iso(chat.createdAt)}:null,id: row.id as string, buyerId: row.buyer_id as string, buyerName: row.buyer_name as string, organizationId: row.organization_id as string,
     branchId:row.branch_id as string,branch:(row.recipient_snapshot as {branch?:PublicBranch}).branch??null,storeName: (row.recipient_snapshot as { storeName: FitmentRequest['storeName'] }).storeName, city: row.city as string,
     vehicle: (row.vehicle_snapshot ?? null) as VehicleSnapshot | null, contextMode: row.vehicle_snapshot ? 'vehicle' : 'general', linkedOrderId: (row.linked_order_id ?? null) as string | null, offerId: row.offer_id as string | null, query: row.query as string | null,
     category: row.category as string | null, message: row.message as string | null, status: row.status as FitmentRequest['status'],
@@ -383,6 +384,32 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     await addEvent(client, id, 1, 'submitted', user, canonical.message, selected, null);
     return { request: await requestView(client, row), replayed: false };
   }
+  if(path.length===4&&path[3]==='messages'&&['GET','POST'].includes(method)){
+    const row=await readRequest(client,path[2],user,method==='POST');
+    if(context!=='buyer'&&context!=='seller')throw new VehicleError('INVALID_INPUT',422);
+    const seller=context==='seller';
+    if(seller){
+      if(user.workspace.kind!=='store'||row.organization_id!==user.organizationId||!user.workspace.permissions.includes('seller.messages'))throw new VehicleError('FORBIDDEN',403);
+      await requireDocumentBranch(client,user,row.branch_id,'seller.messages',method==='POST');
+      if(method==='POST'&&(await client.query('SELECT restricted FROM organizations WHERE id=$1',[user.organizationId])).rows[0]?.restricted)throw new VehicleError('STORE_RESTRICTED',403);
+    }else if(user.workspace.kind!=='personal'||row.buyer_id!==user.id)throw new VehicleError('FITMENT_REQUEST_NOT_FOUND',404);
+    if(method==='POST'){
+      keys(input,['message','idempotencyKey']);
+      const message=text(input.message,2000,'INVALID_MESSAGE',true)!;
+      const key=text(input.idempotencyKey,80,'INVALID_IDEMPOTENCY_KEY',true)!;
+      if(!/^[a-zA-Z0-9_-]{8,80}$/.test(key))throw new VehicleError('INVALID_IDEMPOTENCY_KEY',422);
+      const prior=(await client.query('SELECT text FROM selection_messages WHERE request_id=$1 AND sender_id=$2 AND idempotency_key=$3',[row.id,user.id,key])).rows[0];
+      if(prior&&prior.text!==message)throw new VehicleError('IDEMPOTENCY_CONFLICT',409);
+      if(!prior){
+        await client.query('INSERT INTO selection_messages(request_id,sender_id,sender_name,sender_context,text,idempotency_key) VALUES($1,$2,$3,$4,$5,$6)',[row.id,user.id,user.name,context,message,key]);
+        await client.query('UPDATE fitment_requests SET updated_at=now() WHERE id=$1',[row.id]);
+      }
+      return {sent:true};
+    }
+    const before=params.get('before');if(before&&!/^[1-9][0-9]{0,17}$/.test(before))throw new VehicleError('INVALID_PAGINATION',422);
+    const rows=(await client.query('SELECT id::text,sender_name AS "senderName",sender_context AS "senderContext",text,created_at AS "createdAt" FROM selection_messages WHERE request_id=$1 AND ($2::bigint IS NULL OR id<$2::bigint) ORDER BY id DESC LIMIT 51',[row.id,before])).rows;
+    return {request:await requestView(client,row),messages:rows.slice(0,50).reverse().map(m=>({...m,createdAt:iso(m.createdAt)})),nextBefore:rows.length>50?rows[49].id:null};
+  }
   if (path.length === 3 && method === 'GET') {
     if (context !== null && context !== 'buyer' && context !== 'seller') throw new VehicleError('INVALID_INPUT', 422);
     const row = await readRequest(client, path[2], user);
@@ -442,7 +469,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     if (row.linked_order_id) throw new VehicleError('FITMENT_REQUEST_CONVERTED', 409);
     if (!['confirmed', 'need_info', 'unavailable'].includes(input.decision as string)) throw new VehicleError('INVALID_DECISION', 422);
     const decision = input.decision as string;
-    const message = text(input.message, 2000, 'INVALID_MESSAGE', true)!;
+    const message = text(input.message, 2000, 'INVALID_MESSAGE') ?? (decision==='confirmed'?'Магазин предложил деталь.':decision==='unavailable'?'Нет в наличии.':'Магазин запросил уточнение.');
     let selected: OfferBinding | null = null;
     let evidence: FitmentEvidence | null = null;
     if (decision === 'confirmed') {

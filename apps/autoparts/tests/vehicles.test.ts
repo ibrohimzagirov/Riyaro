@@ -248,3 +248,23 @@ test('requested VIN returns four synthetic offers from general search and a save
  assert.ok(scoped.data.offers.every((offer:{fitment:{evidence:{demo:boolean}[]}})=>offer.fitment.evidence.every(item=>item.demo)));
  const missing=await call('POST','fitment/search',{query:'LGWDCF192RJ619188',city:''},'');assert.equal(missing.data.offers.length,0);
 });
+
+test('selection chat keeps messages separate from decisions, enforces access and retries safely',async()=>{
+ const created=await call('POST','fitment/requests',{vehicleId:null,city:'Riyadh',organizationId:'demo-riyadh',query:'Chat test part',message:'Original message',idempotencyKey:randomUUID()});
+ assert.equal(created.status,200);const id=created.data.request.id;const basePath=`fitment/requests/${id}/messages`;
+ const key=randomUUID();const send={message:'Is it available?',idempotencyKey:key};
+ assert.equal((await call('POST',basePath+'?context=buyer',send)).status,200);
+ assert.equal((await call('POST',basePath+'?context=buyer',send)).status,200);
+ assert.equal((await call('POST',basePath+'?context=buyer',{...send,message:'Changed'})).status,409);
+ assert.equal((await call('POST',basePath+'?context=buyer',{message:' ',idempotencyKey:randomUUID()})).status,422);
+ assert.equal((await call('GET',basePath+'?context=buyer',undefined,stranger)).status,404);
+ assert.ok((await call('GET',basePath+'?context=seller',undefined,otherStore)).status>=400);
+ const seller=await call('GET',basePath+'?context=seller',undefined,owner);assert.equal(seller.status,200);assert.equal(seller.data.messages.length,1);assert.equal(seller.data.request.status,'submitted');assert.equal(seller.data.request.version,1);assert.equal(seller.data.request.message,'Original message');
+ assert.equal((await call('POST',basePath+'?context=seller',{message:'Yes, checking the part.',idempotencyKey:randomUUID()},owner)).status,200);
+ const page=await call('GET',basePath+'?context=buyer');assert.equal(page.data.messages.length,2);assert.equal(page.data.messages[1].senderContext,'seller');assert.equal(page.data.request.version,1);
+ assert.equal(page.data.request.chatLatest.text,'Yes, checking the part.');
+ const older=await call('GET',basePath+'?context=buyer&before='+page.data.messages[1].id);assert.equal(older.status,200);assert.equal(older.data.messages.length,1);assert.equal(older.data.messages[0].text,'Is it available?');
+ assert.equal((await call('GET',basePath)).status,422);
+ assert.equal((await call('POST',`fitment/requests/${id}/reply`,{expectedVersion:1,decision:'unavailable'},owner)).status,200);
+ const final=await call('GET',basePath+'?context=buyer');assert.equal(final.data.request.status,'unavailable');assert.equal(final.data.messages.length,2);
+});

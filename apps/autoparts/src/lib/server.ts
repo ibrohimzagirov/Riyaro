@@ -131,6 +131,7 @@ async function authorizeLegacyRequest(request:Request,user:DemoUser,client?:Pool
   if(context==='buyer')deny();return;
  }
  if(path[0]==='fitment'){
+  if(path.length===4&&path[3]==='messages'){need('seller.messages');need('seller.orders');return;}
   need('seller.orders');if(request.method==='GET'&&path.length===2&&url.searchParams.get('context')==='seller')return;
   if(request.method==='GET'&&path.length===3){const own=(await (client??pool).query('SELECT 1 FROM fitment_requests WHERE id=$1 AND organization_id=$2',[path[2],user.organizationId])).rowCount;if(!own)throw new WorkspaceError('REQUEST_NOT_FOUND',404);return;}
   if(request.method==='POST'&&path.length===4&&path[3]==='reply')return;deny();
