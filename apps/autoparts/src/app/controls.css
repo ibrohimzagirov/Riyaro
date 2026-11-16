@@ -1,0 +1,49 @@
+/* Shared interaction geometry for every workspace. Rings are inset so they
+   cannot overlap labels, adjacent controls or clipped card boundaries. */
+html body .native-app :is(input,select,textarea,button,a,summary,[role="button"]):focus-visible,
+html body .native-app :is(input,select,textarea):focus {
+  outline:2px solid var(--focus);
+  outline-offset:-2px;
+  box-shadow:none;
+}
+
+/* A composite control has one focus owner, not two nested rings. The theme
+   picker uses an invisible native select, so its visible shell owns focus. */
+html body .native-app :is(.search-form,.select-wrap,.appearance-control):focus-within {
+  outline:none;
+  box-shadow:none;
+}
+html body .native-app .search-form:has(input:focus-visible),
+html body .native-app .select-wrap:has(select:focus),
+html body .native-app .appearance-control:has(select:focus) {
+  outline:2px solid var(--focus);
+  outline-offset:-2px;
+}
+html body .native-app .search-form input:focus,
+html body .native-app .select-wrap select:focus,
+html body .native-app .appearance-control select:focus {
+  outline:none;
+  box-shadow:none;
+}
+
+/* Preserve each form's layout while allowing fields to shrink inside grids. */
+html body .native-app :is(input,select,textarea) {
+  box-sizing:border-box;
+  min-inline-size:0;
+  max-inline-size:100%;
+  scroll-margin-block:120px;
+}
+html body .native-app :is(.field-label,.branch-field,.location-search-label,.form-row>*,.location-fields>*) {
+  min-inline-size:0;
+}
+html body .native-app .field-label { gap:8px; }
+html body .native-app :is(.field-label,.branch-field) :is(input,select,textarea) { max-inline-size:100%; }
+
+/* Keep focus visible in Windows/high-contrast modes as well. */
+@media(forced-colors:active){
+ html body .native-app :is(input,select,textarea,button,a,summary,[role="button"]):focus-visible,
+ html body .native-app :is(input,select,textarea):focus,
+ html body .native-app .search-form:has(input:focus-visible),
+ html body .native-app .select-wrap:has(select:focus),
+ html body .native-app .appearance-control:has(select:focus){outline-color:Highlight}
+}

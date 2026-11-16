@@ -99,7 +99,7 @@
 .native-app.store-mode .seller-inventory details summary::-webkit-details-marker{display:none}
 .native-app.store-mode .seller-inventory details summary::after{content:'+';font-size:21px;line-height:1;flex-shrink:0}
 .native-app.store-mode .seller-inventory details[open] summary::after{content:'−'}
-.native-app.store-mode .seller-inventory details summary:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:8px}
+.native-app.store-mode .seller-inventory details summary:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:8px}
 .native-app.store-mode .seller-inventory dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .native-app.store-mode .seller-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,.38fr);align-items:end;gap:16px;margin-block:20px}
 .native-app.store-mode .seller-toolbar label{min-width:0;margin:0}
