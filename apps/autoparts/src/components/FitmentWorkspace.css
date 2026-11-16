@@ -47,3 +47,45 @@ html .native-app .selection-stock-facts dd{margin:0;font-size:18px;line-height:1
 html .native-app .selection-stock-facts .selection-secondary,html .native-app .selection-offer>small{font-size:12px;color:var(--muted)}
 html .native-app .selection-stock-count{font-weight:650}
 @media(max-width:600px){html .native-app .selection-stock-facts{grid-template-columns:1fr}}
+
+/* Compact request sheet: retain all facts without fixed-height clipping. */
+html .native-app .selection-detail-page{padding-block:12px 16px;max-width:1120px}
+html .native-app .selection-detail-page>.section-heading{align-items:center;margin-bottom:10px;gap:12px}
+html .native-app .selection-detail-page>.section-heading button{min-height:44px;padding:10px 14px}
+html .native-app .selection-sheet{padding:18px 22px}
+html .native-app .selection-sheet-heading{gap:16px;padding-bottom:12px}
+html .native-app .selection-sheet-heading h2{font-size:24px;line-height:1.25;margin-block:4px}
+html .native-app .selection-sheet-heading p{margin-block:4px;font-size:13px}
+html .native-app .selection-state{padding:7px 12px}
+html .native-app .selection-facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 24px;margin-block:14px}
+html .native-app .selection-facts dt{margin-bottom:4px}
+html .native-app .selection-facts dd{font-size:14px;line-height:1.45}
+html .native-app .selection-facts .selection-secondary{margin-top:3px;max-width:none}
+html .native-app .selection-vehicle{grid-column:1/-1}
+html .native-app .selection-vehicle-options{display:flex;flex-wrap:wrap;gap:3px 18px}
+html .native-app .selection-offer{padding-block:12px;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);column-gap:24px;row-gap:4px;align-items:start}
+html .native-app .selection-offer>h3,html .native-app .selection-offer>p,html .native-app .selection-offer>small{grid-column:1;margin:0}
+html .native-app .selection-offer>h3{grid-row:1}
+html .native-app .selection-offer>p{grid-row:2;font-size:14px;overflow-wrap:anywhere}
+html .native-app .selection-offer>small{grid-row:3;line-height:1.4}
+html .native-app .selection-stock-facts{grid-column:2;grid-row:1/4;gap:16px;margin:0}
+html .native-app .selection-stock-facts dt{margin-bottom:4px}
+html .native-app .selection-stock-facts dd{font-size:16px;line-height:1.4}
+html .native-app .selection-actions{padding-top:12px;gap:10px}
+html .native-app .selection-actions button{min-height:44px;padding-block:10px}
+html .native-app .selection-demo{margin-top:10px;line-height:1.4}
+@media(max-width:600px){
+ html .native-app .selection-sheet{padding:16px}
+ html .native-app .selection-sheet-heading h2{font-size:21px}
+ html .native-app .selection-sheet-heading{gap:8px}
+ html .native-app .selection-facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ html .native-app .selection-offer{grid-template-columns:minmax(0,1fr);gap:6px}
+ html .native-app .selection-stock-facts{grid-column:1;grid-row:3;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ html .native-app .selection-offer>small{grid-row:4}
+ html .native-app .selection-actions{gap:8px}
+}
+
+@media(min-width:1100px){
+ html .native-app:has(.selection-detail-page){padding-block-end:12px}
+ html .native-app .selection-detail-page{padding-block-end:8px}
+}
