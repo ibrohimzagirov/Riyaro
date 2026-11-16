@@ -1,3 +1,4 @@
+import {productMessagingRoute} from './product-messaging';
 import {DEMO_WORKSHOP_USER,DEMO_WORKSHOP_MEMBERSHIP} from './demo-workshop';
 import {workshopRoute} from './workshop';
 import {workshopPartnersRoute} from './workshop-partners';
@@ -117,6 +118,7 @@ async function authorizeLegacyRequest(request:Request,user:DemoUser,client?:Pool
   if(mode!=='personal'&&input.vehicleId)deny();
   return;
  }
+ if(path[0]==='product-conversations'){if(mode==='store')need('seller.messages');else if(mode!=='personal')deny();return;}
  if(path[0]==='workshop'){if(mode!=='workshop')deny();return;}
  if(mode==='workshop')deny();
  if(mode!=='store')return;
@@ -276,6 +278,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
     if(path[0]==='workshop')return json(await workshopRoute(request,path,{body,currentUser}));
     if(path[0]==='seller')return json(await sellerRoute(request,path,{body,currentUser}));
     if(['vehicles','vehicle-context','fitment'].includes(path[0])) return json(await vehicleRoute(request,path,{body,currentUser}));
+    if(path[0]==='product-conversations')return json(await productMessagingRoute(request,path,{body,currentUser}));
     if (path[0] === 'inbox' || (path[0] === 'orders' && path[2] === 'messages')) return json(await messagingRoute(request, path, { body, currentUser }));
     if (['cart', 'orders'].includes(path[0])) return json(await tradingRoute(request, path, { body, currentUser }));
     if (request.method === 'GET' && route === 'bootstrap') {
