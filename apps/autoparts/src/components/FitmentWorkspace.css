@@ -89,3 +89,10 @@ html .native-app .selection-demo{margin-top:10px;line-height:1.4}
  html .native-app:has(.selection-detail-page){padding-block-end:12px}
  html .native-app .selection-detail-page{padding-block-end:8px}
 }
+
+html .native-app .selection-reservation-hint{display:block;margin-block-start:6px;color:var(--ink);font-size:12px;line-height:1.4}
+@media(min-width:1100px) and (max-height:800px){
+ html .native-app .selection-sheet-heading{padding-block-end:8px}
+ html .native-app .selection-facts{margin-block:10px}
+ html .native-app .selection-offer{padding-block:10px}
+}

@@ -1,3 +1,4 @@
+import {availableStockSql,availableStockStatusSql} from './reservation-stock';
 import {unexpectedErrorResponse} from './unexpected-error';
 import {productMessagingRoute} from './product-messaging';
 import {DEMO_WORKSHOP_USER,DEMO_WORKSHOP_MEMBERSHIP} from './demo-workshop';
@@ -134,7 +135,7 @@ async function authorizeLegacyRequest(request:Request,user:DemoUser,client?:Pool
   if(path.length===4&&path[3]==='messages'){need('seller.messages');need('seller.orders');return;}
   need('seller.orders');if(request.method==='GET'&&path.length===2&&url.searchParams.get('context')==='seller')return;
   if(request.method==='GET'&&path.length===3){const own=(await (client??pool).query('SELECT 1 FROM fitment_requests WHERE id=$1 AND organization_id=$2',[path[2],user.organizationId])).rowCount;if(!own)throw new WorkspaceError('REQUEST_NOT_FOUND',404);return;}
-  if(request.method==='POST'&&path.length===4&&path[3]==='reply')return;deny();
+  if(request.method==='POST'&&path.length===4&&['reply','reserve'].includes(path[3]))return;deny();
  }
  if(path[0]==='orders'){
   need('seller.orders');
@@ -159,8 +160,8 @@ async function requireOwner(request: Request, client?: PoolClient, lock = false)
   if (user.role !== 'owner' || !user.organizationId) throw new ApiError('FORBIDDEN', 403);
   return user as DemoUser & { organizationId: string };
 }
-const offerSelect = `SELECT f.id, f.photos, f.description, f.part_number AS "partNumber", f.brand, f.name, f.category, ${priceColumnsSql}, f.price::text, f.currency, f.quantity,
-  f.stock_status AS "stockStatus", b.city, f.branch_id AS "branchId", ${publicBranchSql} AS branch, o.name AS "storeName", f.organization_id AS "organizationId", f.checked_at AS "checkedAt", f.vat_included AS "vatIncluded"
+const offerSelect = `SELECT f.id, f.photos, f.description, f.part_number AS "partNumber", f.brand, f.name, f.category, ${priceColumnsSql}, f.price::text, f.currency, ${availableStockSql} AS quantity,
+  ${availableStockStatusSql} AS "stockStatus", b.city, f.branch_id AS "branchId", ${publicBranchSql} AS branch, o.name AS "storeName", f.organization_id AS "organizationId", f.checked_at AS "checkedAt", f.vat_included AS "vatIncluded"
   FROM offers f JOIN organizations o ON o.id=f.organization_id JOIN organization_branches b ON b.id=f.branch_id AND b.organization_id=f.organization_id`;
 
 async function connectorSummary(user:DemoUser) {

@@ -1,3 +1,4 @@
+import {availableStockSql,availableStockStatusSql} from './reservation-stock';
 import {allowedBranchIds} from './branches';
 import {publicBranchSql,samePublicBranch,type PublicBranch} from './public-branch';
 import {documentBranchIds,requireDocumentBranch} from './document-branch';
@@ -62,7 +63,7 @@ async function bumpCart(client: PoolClient, userId: string) {
 }
 async function offer(client: PoolClient, id: string,allowClosing=false): Promise<Omit<CartItem, 'lineId' | 'vehicle' | 'fitment' | 'quoteFitmentConfirmation' | 'quantity' | 'availabilityAcknowledged'>> {
   const row = (await client.query(`SELECT f.id AS "offerId",f.organization_id AS "organizationId",o.name AS "storeName",b.city,f.branch_id AS "branchId",${publicBranchSql} AS branch,
-    f.part_number AS "partNumber",f.brand,f.name,f.category,f.price::text,f.quantity AS "availableQuantity",f.stock_status AS "stockStatus",
+    f.part_number AS "partNumber",f.brand,f.name,f.category,f.price::text,${availableStockSql} AS "availableQuantity",${availableStockStatusSql} AS "stockStatus",
     f.checked_at AS "checkedAt",f.vat_included AS "vatIncluded",f.currency,${priceColumnsSql}
     FROM offers f JOIN organizations o ON o.id=f.organization_id JOIN organization_branches b ON b.id=f.branch_id AND b.organization_id=f.organization_id
     WHERE f.id=$1 AND f.is_fixture=true AND f.published=true AND o.restricted=false AND o.public_listing=true AND (b.status='active' OR ($2::boolean AND b.status='closing')) FOR SHARE OF f,o,b`, [id,allowClosing])).rows[0];

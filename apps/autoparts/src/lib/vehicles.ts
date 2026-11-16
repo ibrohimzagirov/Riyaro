@@ -1,3 +1,4 @@
+import {availableStockSql,availableStockStatusSql,reservationDayEnd} from './reservation-stock';
 import {purchasingTerms,searchQuantity,pricePage,comparePurchasePrices,PriceOrderError} from './price-order';
 import {publicBranchSql,samePublicBranch,type PublicBranch} from './public-branch';
 import {documentBranchIds,requireDocumentBranch} from './document-branch';
@@ -103,7 +104,7 @@ async function garageLock(client: PoolClient, userId: string) {
 }
 const offerSelect = `SELECT f.id, f.organization_id AS "organizationId", o.name AS "storeName", b.city,f.branch_id AS "branchId",${publicBranchSql} AS branch,
   f.photos,f.description,f.part_number AS "partNumber",f.brand,f.name,f.category,f.price::text,f.currency,f.vat_included AS "vatIncluded",${priceColumnsSql},
-  f.quantity,f.stock_status AS "stockStatus",f.checked_at AS "checkedAt",f.source_revision AS "sourceRevision",
+  ${availableStockSql} AS quantity,${availableStockStatusSql} AS "stockStatus",f.checked_at AS "checkedAt",f.source_revision AS "sourceRevision",
   f.source_updated_at AS "sourceUpdatedAt" FROM offers f JOIN organizations o ON o.id=f.organization_id JOIN organization_branches b ON b.id=f.branch_id AND b.organization_id=f.organization_id`;
 type OfferRow = OfferPurchaseMetadata & {
   id: string; organizationId: string; branchId:string;branch:PublicBranch; storeName: { ar: string; en: string; ru: string }; city: string;
@@ -178,7 +179,8 @@ async function requestView(client: PoolClient, row: Record<string, unknown>): Pr
   const history: FitmentRequestEvent[] = (await client.query(`SELECT id::text,version,decision,actor_id AS "actorId",actor_name AS "actorName",actor_role AS "actorRole",message,
     offer_binding AS offer,evidence,valid_until AS "validUntil",created_at AS "createdAt" FROM fitment_request_events WHERE request_id=$1 ORDER BY version`, [row.id])).rows.map(e => ({ ...e, validUntil: e.validUntil ? iso(e.validUntil) : null, createdAt: iso(e.createdAt) }));
   const chat=(await client.query('SELECT text,created_at AS "createdAt" FROM selection_messages WHERE request_id=$1 ORDER BY id DESC LIMIT 1',[row.id])).rows[0];
-  return { requestedQuantity:(row.requested_quantity??null) as number|null,chatLatest:chat?{text:chat.text,createdAt:iso(chat.createdAt)}:null,id: row.id as string, buyerId: row.buyer_id as string, buyerName: row.buyer_name as string, organizationId: row.organization_id as string,
+  const hold=(await client.query("SELECT *,expires_at>statement_timestamp() AS active FROM selection_reservations WHERE request_id=$1 AND (request_version=$2 OR (cancelled_at IS NOT NULL AND $3='unavailable'))",[row.id,row.version,row.status])).rows[0];
+  return { reservation:hold?{offerId:hold.offer_id,quantity:hold.quantity,salePacks:hold.sale_packs,expiresAt:iso(hold.expires_at),status:hold.cancelled_at?'cancelled':hold.active?'active':'expired'}:null,requestedQuantity:(row.requested_quantity??null) as number|null,chatLatest:chat?{text:chat.text,createdAt:iso(chat.createdAt)}:null,id: row.id as string, buyerId: row.buyer_id as string, buyerName: row.buyer_name as string, organizationId: row.organization_id as string,
     branchId:row.branch_id as string,branch:(row.recipient_snapshot as {branch?:PublicBranch}).branch??null,storeName: (row.recipient_snapshot as { storeName: FitmentRequest['storeName'] }).storeName, city: row.city as string,
     vehicle: (row.vehicle_snapshot ?? null) as VehicleSnapshot | null, contextMode: row.vehicle_snapshot ? 'vehicle' : 'general', linkedOrderId: (row.linked_order_id ?? null) as string | null, offerId: row.offer_id as string | null, query: row.query as string | null,
     category: row.category as string | null, message: row.message as string | null, status: row.status as FitmentRequest['status'],
@@ -225,7 +227,7 @@ async function searchOffers(client: PoolClient, input: Record<string, unknown>, 
   if(partKind!==null&&!['original','analog','unspecified'].includes(String(partKind)))throw new VehicleError('INVALID_PART_KIND',422);
   if (input.stockOnly !== undefined && typeof input.stockOnly !== 'boolean') throw new VehicleError('INVALID_INPUT', 422);
   const candidates: OfferRow[] = (await client.query(offerSelect + ` WHERE f.published=true AND f.is_fixture=true AND o.restricted=false AND o.public_listing=true AND b.status='active' AND ($1::text IS NULL OR b.city=$1)
-    AND ($2='' OR f.category=$2) AND ($3='' OR f.brand=$3) AND ($4=false OR f.stock_status='in_stock') AND ($5::text IS NULL OR f.id=$5) ORDER BY f.id FOR SHARE OF f,o,b`, [city, category, brand, input.stockOnly === true,offerId])).rows;
+    AND ($2='' OR f.category=$2) AND ($3='' OR f.brand=$3) AND ($4=false OR (${availableStockStatusSql})='in_stock') AND ($5::text IS NULL OR f.id=$5) ORDER BY f.id FOR SHARE OF f,o,b`, [city, category, brand, input.stockOnly === true,offerId])).rows;
   const offers = []; const unknownOffers = [];const taxUnspecifiedOffers=[];
   for (const row of candidates) {
     if (!matchesPartSearch(row, query)) continue;
@@ -446,6 +448,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
       return { request: await requestView(client, row), order: await trading.readLinkedOrder(client, prior.order_id, user), replayed: true };
     }
     checkVersion(input.expectedVersion, row.version);
+    if((await client.query('SELECT 1 FROM selection_reservations WHERE request_id=$1 AND request_version=$2',[row.id,row.version])).rowCount)throw new VehicleError('RESERVATION_PICKUP_ONLY',409);
     if (row.linked_order_id || row.status !== 'confirmed') throw new VehicleError('FITMENT_REQUEST_STATE_CONFLICT', 409);
     const latest = (await client.query('SELECT offer_binding,valid_until FROM fitment_request_events WHERE request_id=$1 AND version=$2', [row.id, row.version])).rows[0];
     if (!latest?.valid_until || new Date(latest.valid_until).getTime() <= Date.now()) throw new VehicleError('FITMENT_PROPOSAL_EXPIRED', 409);
@@ -458,6 +461,42 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     await client.query('UPDATE fitment_requests SET linked_order_id=$1,updated_at=now() WHERE id=$2', [order.id, row.id]);
     await client.query('INSERT INTO fitment_acceptances(request_id,buyer_id,idempotency_key,payload_hash,order_id) VALUES($1,$2,$3,$4,$5)', [row.id, user.id, input.idempotencyKey, hash, order.id]);
     return { request: await requestView(client, { ...row, linked_order_id: order.id }), order, replayed: false };
+  }
+  if(path.length===4&&path[3]==='reserve'&&method==='POST'){
+    keys(input,['expectedVersion','idempotencyKey','offerId']);
+    if(typeof input.idempotencyKey!=='string'||!/^[a-zA-Z0-9_-]{8,80}$/.test(input.idempotencyKey))throw new VehicleError('INVALID_IDEMPOTENCY_KEY',422);
+    // Serialize holds for one offer without reversing request/offer row-lock order.
+    const identity=(await client.query('SELECT id,organization_id,branch_id,offer_id FROM fitment_requests WHERE id=$1',[path[2]])).rows[0];
+    if(!identity||user.workspace.kind!=='store'||identity.organization_id!==user.organizationId)throw new VehicleError('FITMENT_REQUEST_NOT_FOUND',404);
+    await requireDocumentBranch(client,user,identity.branch_id,'seller.orders',true);
+    const last=(await client.query('SELECT offer_binding FROM fitment_request_events WHERE request_id=$1 AND offer_binding IS NOT NULL ORDER BY version DESC LIMIT 1',[identity.id])).rows[0]?.offer_binding as OfferBinding|undefined;
+    const requestedOffer=text(input.offerId,100,'INVALID_OFFER');
+    const offerId=last?.offerId??identity.offer_id??requestedOffer;
+    if(requestedOffer&&offerId!==requestedOffer)throw new VehicleError('INVALID_OFFER',422);
+    if(!offerId)throw new VehicleError('RESERVATION_PART_REQUIRED',409);
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('selection-stock:'||$1,0))",[offerId]);
+    const row=await readRequest(client,path[2],user,true);
+    const prior=(await client.query('SELECT * FROM selection_reservations WHERE request_id=$1',[row.id])).rows[0];
+    if(prior?.idempotency_key===input.idempotencyKey&&prior.actor_id===user.id)return {request:await requestView(client,row),replayed:true};
+    checkVersion(input.expectedVersion,row.version);
+    if(row.linked_order_id)throw new VehicleError('FITMENT_REQUEST_CONVERTED',409);
+    if(prior&&!prior.cancelled_at&&new Date(prior.expires_at).getTime()>Date.now())throw new VehicleError('RESERVATION_ACTIVE',409);
+    const current=(await client.query('SELECT offer_binding FROM fitment_request_events WHERE request_id=$1 AND offer_binding IS NOT NULL ORDER BY version DESC LIMIT 1',[row.id])).rows[0]?.offer_binding as OfferBinding|undefined;
+    if((current?.offerId??row.offer_id??requestedOffer)!==offerId)throw new VehicleError('FITMENT_REQUEST_STATE_CONFLICT',409);
+    const fresh=await offerById(client,offerId,true);
+    if(fresh.organizationId!==row.organization_id||fresh.branchId!==row.branch_id)throw new VehicleError('INVALID_OFFER',422);
+    const qty=row.requested_quantity as number|null;
+    if(!qty)throw new VehicleError('RESERVATION_QUANTITY_REQUIRED',409);
+    const terms=purchasingTerms(fresh.price,qty,fresh.salePackQuantity??1,fresh.minimumSalePacks??1);
+    if(!terms||terms.purchaseQuantity!==qty)throw new VehicleError('RESERVATION_PACK_QUANTITY',409);
+    if(fresh.stockStatus!=='in_stock'||fresh.quantity===null||fresh.quantity<terms.salePacks)throw new VehicleError('RESERVATION_INSUFFICIENT_STOCK',409);
+    const deadline=reservationDayEnd(new Date());const nextVersion=row.version+1;
+    await client.query(`INSERT INTO selection_reservations(request_id,request_version,offer_id,sale_packs,quantity,actor_id,idempotency_key,expires_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(request_id) DO UPDATE SET request_version=EXCLUDED.request_version,offer_id=EXCLUDED.offer_id,sale_packs=EXCLUDED.sale_packs,quantity=EXCLUDED.quantity,actor_id=EXCLUDED.actor_id,idempotency_key=EXCLUDED.idempotency_key,expires_at=EXCLUDED.expires_at,cancelled_at=NULL,created_at=now()`,[row.id,nextVersion,offerId,terms.salePacks,qty,user.id,input.idempotencyKey,deadline]);
+    // Holding stock is not a claim that the part fits the VIN.
+    await addEvent(client,row.id,nextVersion,'confirmed',user,null,binding(fresh),null,deadline.toISOString());
+    const updated=(await client.query("UPDATE fitment_requests SET status='confirmed',version=version+1,updated_at=now() WHERE id=$1 RETURNING *",[row.id])).rows[0];
+    return {request:await requestView(client,updated),replayed:false};
   }
   if (path.length === 4 && path[3] === 'reply' && method === 'POST') {
     keys(input, ['expectedVersion', 'decision', 'offerId', 'message', 'validUntil']);
@@ -489,6 +528,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
       // Otherwise a missing initial offer_id would let the old source green survive that contradiction.
       selected = (await client.query('SELECT offer_binding FROM fitment_request_events WHERE request_id=$1 AND offer_binding IS NOT NULL ORDER BY version DESC LIMIT 1', [row.id])).rows[0]?.offer_binding ?? null;
     }
+    await client.query('UPDATE selection_reservations SET cancelled_at=now() WHERE request_id=$1 AND cancelled_at IS NULL',[row.id]);
     const validUntil = decision === 'confirmed' ? proposalDeadline(input.validUntil) : null;
     if (decision !== 'confirmed' && input.validUntil !== undefined) throw new VehicleError('INVALID_INPUT', 422);
     await addEvent(client, row.id, row.version + 1, decision, user, message, selected, evidence, validUntil);
