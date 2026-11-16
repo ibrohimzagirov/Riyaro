@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    id: '/', name: 'NurTech Autoparts', short_name: 'NurTech',
+    id: '/', name: 'Ghiyaro — غيارو', short_name: 'Ghiyaro',
     description: 'قطع الغيار · Auto parts · Автозапчасти',
     start_url: '/', scope: '/', display: 'standalone',
     background_color: '#f5f6f7', theme_color: '#143d32',

@@ -3,10 +3,10 @@ import './globals.css';
 import './hig.css';
 import './app-frame.css';
 export const metadata: Metadata = {
-  title: 'NurTech Autoparts | نور تك لقطع الغيار',
+  title: 'Ghiyaro | غيارو — قطع غيار السيارات',
   description: 'بحث ومقارنة قطع الغيار — نسخة محلية تجريبية',
-  applicationName: 'NurTech',
-  appleWebApp: { capable: true, title: 'NurTech', statusBarStyle: 'default' },
+  applicationName: 'Ghiyaro',
+  appleWebApp: { capable: true, title: 'Ghiyaro', statusBarStyle: 'default' },
   icons: { apple: '/app-icons/apple-touch-icon.png' },
   robots: { index: false, follow: false },
 };
