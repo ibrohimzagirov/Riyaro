@@ -40,3 +40,78 @@
  .native-app.store-mode .applied-filters{flex-basis:100%}
  .native-app.store-mode .sort-control{font-size:13px}
 }
+
+/* Offer layout follows its available width, including the desktop navigation
+   and filter panel, rather than assuming the full browser width is available. */
+.native-app.store-mode .results-area{container:store-results / inline-size}
+.native-app.store-mode .offer-list{display:grid;gap:18px}
+.native-app.store-mode .comparison-heading{padding:18px 20px;gap:14px;align-items:center}
+.native-app.store-mode .comparison-art{flex-basis:60px;width:60px;height:60px;border:1px solid var(--line)}
+.native-app.store-mode .comparison-part h3{font-size:18px;line-height:1.45;margin-block:4px;letter-spacing:-.015em}
+.native-app.store-mode .comparison-part .part-number{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.native-app.store-mode .comparison-offer{display:grid;grid-template-columns:minmax(0,1.35fr) repeat(2,minmax(0,1fr));grid-template-areas:'fitment fitment fitment' 'store price stock' 'store price freshness' 'fulfillment fulfillment actions';align-items:start;gap:18px 24px;padding:20px}
+.native-app.store-mode .comparison-offer>*{min-width:0;max-width:100%;grid-column:auto;grid-row:auto}
+.native-app.store-mode .comparison-offer>.vin-fitment-label{grid-area:fitment;margin:0}
+.native-app.store-mode .comparison-store{grid-area:store;display:flex;flex-direction:column;align-items:flex-start;gap:7px;overflow-wrap:anywhere}
+.native-app.store-mode .comparison-store .store-card-link{font-size:16px;line-height:1.5;text-decoration:none}
+.native-app.store-mode .comparison-store .store-card-link:hover{text-decoration:underline;text-underline-offset:3px}
+.native-app.store-mode .comparison-price{grid-area:price}
+.native-app.store-mode .comparison-stock{grid-area:stock}
+.native-app.store-mode .comparison-freshness{grid-area:freshness}
+.native-app.store-mode .comparison-fulfillment{grid-area:fulfillment;border-block-start:1px solid var(--line);padding-block-start:16px;display:flex;flex-direction:column;gap:5px}
+.native-app.store-mode .comparison-actions{grid-area:actions;align-self:end;display:flex;flex-direction:column;gap:8px;margin:0}
+.native-app.store-mode .comparison-actions button{width:100%;min-width:0;white-space:normal;line-height:1.45}
+.native-app.store-mode .comparison-label{display:block;margin-block-end:6px;line-height:1.5}
+.native-app.store-mode .comparison-price .price{gap:6px;flex-wrap:wrap;line-height:1.2}
+.native-app.store-mode .comparison-price .price bdi{font-size:clamp(24px,2.3vw,30px);overflow-wrap:anywhere}
+.native-app.store-mode .comparison-stock .stock-line{display:flex;align-items:center;gap:7px;font-size:14px;line-height:1.5;white-space:normal}
+.native-app.store-mode .freshness time{line-height:1.5;overflow-wrap:anywhere}
+.native-app.store-mode .comparison-offer small{line-height:1.6}
+@container store-results (max-width:660px){
+ .native-app.store-mode .comparison-offer{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:'fitment fitment' 'store store' 'price stock' 'freshness fulfillment' 'actions actions';gap:18px;padding:18px}
+ .native-app.store-mode .comparison-fulfillment{padding:0;border:0}
+ .native-app.store-mode .comparison-actions{flex-direction:row;border-block-start:1px solid var(--line);padding-block-start:16px}
+ .native-app.store-mode .comparison-actions button{flex:1}
+ .native-app.store-mode .comparison-heading{padding:16px}
+}
+@container store-results (max-width:420px){
+ .native-app.store-mode .comparison-offer{gap:16px 12px;padding:16px;grid-template-areas:'fitment fitment' 'store store' 'price stock' 'freshness freshness' 'fulfillment fulfillment' 'actions actions'}
+ .native-app.store-mode .comparison-actions{flex-direction:column}
+ .native-app.store-mode .comparison-art{flex-basis:44px;width:44px;height:44px}
+ .native-app.store-mode .comparison-part h3{font-size:16px;padding-inline-end:0}
+ .native-app.store-mode .comparison-heading{gap:10px;align-items:flex-start}
+ .native-app.store-mode .comparison-heading .bookmark-button{min-width:36px;width:36px;padding:6px}
+ .native-app.store-mode .purchase-controls{grid-template-columns:minmax(0,1fr);padding:14px;gap:12px}
+}
+
+/* Inventory cards keep price and stock on a predictable baseline. */
+.native-app.store-mode .seller-inventory{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));align-items:start;gap:16px}
+.native-app.store-mode .seller-inventory article{min-width:0;padding:20px;border-radius:var(--radius-control);box-shadow:none}
+.native-app.store-mode .seller-inventory article header{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.native-app.store-mode .seller-inventory article header>span{justify-self:start}
+.native-app.store-mode .seller-inventory article h3{font-size:18px;line-height:1.5;margin-block:6px 0}
+.native-app.store-mode .seller-inventory article bdi{overflow-wrap:anywhere}
+.native-app.store-mode .store-stock-answer{gap:10px;margin-block:18px;align-items:center}
+.native-app.store-mode .store-stock-answer strong{font-variant-numeric:tabular-nums;font-size:25px;line-height:1.25}
+.native-app.store-mode .store-stock-answer span{font-size:13px;line-height:1.5;white-space:normal}
+.native-app.store-mode .seller-inventory details summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;list-style:none;color:var(--muted);font-size:14px}
+.native-app.store-mode .seller-inventory details summary::-webkit-details-marker{display:none}
+.native-app.store-mode .seller-inventory details summary::after{content:'+';font-size:21px;line-height:1;flex-shrink:0}
+.native-app.store-mode .seller-inventory details[open] summary::after{content:'−'}
+.native-app.store-mode .seller-inventory details summary:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:8px}
+.native-app.store-mode .seller-inventory dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.native-app.store-mode .seller-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,.38fr);align-items:end;gap:16px;margin-block:20px}
+.native-app.store-mode .seller-toolbar label{min-width:0;margin:0}
+.native-app.store-mode .seller-toolbar input,.native-app.store-mode .seller-toolbar select{min-height:48px;border-radius:12px}
+.native-app.store-mode .app-navigation button svg{flex-shrink:0}
+.native-app.store-mode .app-navigation button span{min-width:0;line-height:1.35}
+@media(max-width:600px){
+ .native-app.store-mode .seller-toolbar{grid-template-columns:minmax(0,1fr);gap:14px}
+ .native-app.store-mode .seller-inventory article{padding:16px}
+ .native-app.store-mode .store-section-navigation{gap:6px;scroll-padding-inline:4px}
+ .native-app.store-mode .store-section-navigation button{font-size:13px;padding-inline:12px}
+}
+.native-app.store-mode .seller-toolbar label:has(select){position:relative}
+.native-app.store-mode .seller-toolbar select{appearance:none;-webkit-appearance:none;padding-inline-end:38px;color:var(--ink);background:var(--white)}
+.native-app.store-mode .seller-toolbar label:has(select)::after{content:'';position:absolute;inset-inline-end:17px;bottom:21px;width:7px;height:7px;border-inline-end:2px solid var(--muted);border-block-end:2px solid var(--muted);transform:rotate(45deg);pointer-events:none}
+.native-app.store-mode[dir=rtl] .seller-toolbar label:has(select)::after{transform:rotate(-45deg)}
