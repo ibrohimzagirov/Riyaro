@@ -119,3 +119,9 @@ html .native-app .order-controls .order-sheet-actions>button{flex:1;min-width:0;
 html .native-app .order-stock-note{line-height:1.4;overflow-wrap:anywhere}
 html .native-app .order-stock-note>strong{display:block;font-size:inherit;font-weight:500}
 html .native-app .order-stock-note>p{margin:3px 0 0;color:var(--ink)}
+
+html .native-app .order-stock-note{display:flex;flex-wrap:wrap;align-self:center;gap:6px}
+html .native-app .order-stock-badge{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:10px;font-size:13px;line-height:1.4;color:var(--muted);background:var(--soft)}
+html .native-app .order-stock-badge--available{color:var(--success);background:color-mix(in srgb,var(--success) 12%,var(--white))}
+html .native-app .order-stock-badge--empty{color:var(--danger);background:var(--danger-soft)}
+html .native-app .order-stock-dot{width:6px;height:6px;flex-shrink:0;border-radius:50%;background:currentColor}
