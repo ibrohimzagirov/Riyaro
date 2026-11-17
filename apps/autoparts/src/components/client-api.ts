@@ -2,6 +2,7 @@ let expectedWorkspace:string|null=null;
 let expectedBranch:string|null=null;
 let expectedAccount:string|null=null;
 export function setApiWorkspace(key:string|null,accountId:string|null=null,branchId:string|null=null){expectedWorkspace=key;expectedAccount=accountId;expectedBranch=key&&key!=='personal'&&key!=='operator'?(branchId??'network'):null;}
+export function apiWorkspaceScope(){return JSON.stringify([expectedAccount,expectedWorkspace]);}
 export type FieldError = { field: string; code: string };
 export class ApiError extends Error {
   constructor(public code: string, public fields: FieldError[] = [], public details?: unknown, public status?: number) { super(code); }

@@ -22,6 +22,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import type { PoolClient } from 'pg';
 import { pool } from './db';
+import {savedStoresRoute} from './saved-stores';
 import { tradingRoute, TradingError } from './trading';
 import { messagingRoute, MessagingError } from './messaging';
 import { sampleRecords, validateConnectorRecords, type ConnectorRecord } from './connector';
@@ -122,6 +123,7 @@ async function authorizeLegacyRequest(request:Request,user:DemoUser,client?:Pool
  }
  if(path[0]==='product-conversations'){if(mode==='store')need('seller.messages');else if(mode!=='personal')deny();return;}
  if(path[0]==='workshop'){if(mode!=='workshop')deny();return;}
+ if(path[0]==='saved-stores'){if(mode==='workshop')need('workshop.purchase');else if(mode!=='personal')deny();return;}
  if(mode==='workshop')deny();
  if(mode!=='store')return;
  if(path[0]==='cart'||path[0]==='vehicles'||path[0]==='vehicle-context')deny();
@@ -281,6 +283,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
     if(path[0]==='workshop')return json(await workshopRoute(request,path,{body,currentUser}));
     if(path[0]==='seller')return json(await sellerRoute(request,path,{body,currentUser}));
     if(['vehicles','vehicle-context','fitment'].includes(path[0])) return json(await vehicleRoute(request,path,{body,currentUser}));
+    if(path[0]==='saved-stores')return json(await savedStoresRoute(request,path,{currentUser}));
     if(path[0]==='product-conversations')return json(await productMessagingRoute(request,path,{body,currentUser}));
     if (path[0] === 'inbox' || (path[0] === 'orders' && path[2] === 'messages')) return json(await messagingRoute(request, path, { body, currentUser }));
     if (['cart', 'orders'].includes(path[0])) return json(await tradingRoute(request, path, { body, currentUser }));

@@ -1,3 +1,4 @@
+import {purchaseCopy} from './purchase-policy';
 import type { Locale } from "./i18n";
 const words: Record<string, [string, string, string]> = {
   appointments: [
@@ -391,6 +392,7 @@ export function workshopCopy(locale: Locale, key: string) {
   return words[key]?.[locale === "ru" ? 0 : locale === "en" ? 1 : 2] ?? key;
 }
 export function workshopError(locale: Locale, code: string) {
+  if(code==='ORDER_VIN_REQUIRED')return purchaseCopy(locale).vin;
   return words[code]
     ? workshopCopy(locale, code)
     : workshopCopy(locale, "error");

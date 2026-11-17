@@ -1,4 +1,5 @@
 'use client';
+import {purchaseCopy} from '@/lib/purchase-policy';
 import {useState} from 'react';
 import {Car,Copy,Check} from 'lucide-react';
 import type {VehicleSnapshot,FitmentResult} from '@/lib/vehicle-types';
@@ -12,7 +13,7 @@ const copy={
  ar:{title:'السيارة المحفوظة مع هذا الطلب',vin:'رقم الهيكل',version:'نسخة السيارة',legacy:'أُنشئ قبل اختيار السيارة برقم الهيكل. لم تُسجل سيارة.',saved:'بيانات محفوظة عند الاختيار. تعديل المرآب لا يغيّر هذا الطلب.',share:'عند الإرسال، يحصل هذا المتجر على رقم الهيكل وبيانات السيارة أدناه لهذا الطلب.',ack:'تحققت من رقم الهيكل وأؤكد أن جميع القطع المتاحة تناسب هذه السيارة وفق هذه الشروط.',quote:'أكد المتجر التوافق لهذه النسخة من الشروط',stale:'تم تعديل السيارة أو حذفها. احذف السطر من السلة واختر القطعة مجددًا للسيارة الحالية.',required:'اختر سيارة لهذه القطعة. احذف السطر القديم وأضف القطعة من البحث برقم الهيكل.',fitment:'يلزم تأكيد توافق هذه القطعة مع السيارة أولًا. عُد إلى البحث واطلب من المتجر التحقق.',incompatible:'هذه القطعة لا تناسب السيارة المختارة.',copyFailed:'تعذر النسخ. حدد رقم الهيكل وانسخه يدويًا.'}
 };
 export function tradeVehicleText(locale:Locale,key:keyof typeof copy.en){return copy[locale][key];}
-export function tradeVehicleError(locale:Locale,code:string):string|null{
+export function tradeVehicleError(locale:Locale,code:string):string|null{if(code==='ORDER_VIN_REQUIRED')return purchaseCopy(locale).vin;
  if(['VEHICLE_NOT_FOUND','VEHICLE_VERSION_CONFLICT','VEHICLE_VERSION_CHANGED'].includes(code))return copy[locale].stale;
  if(code==='VEHICLE_REQUIRED')return copy[locale].required;
  if(code==='FITMENT_CONFIRMATION_REQUIRED')return copy[locale].fitment;

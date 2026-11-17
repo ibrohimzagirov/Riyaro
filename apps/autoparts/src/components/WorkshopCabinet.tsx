@@ -1,4 +1,9 @@
 "use client";
+import {hasOrderVin,purchaseCopy} from '@/lib/purchase-policy';
+import {SavedStores,SaveStoreButton} from './SavedStores';
+import {purchaseCopy as partPurchaseCopy} from '@/lib/purchase-copy';
+import PublicStoreWorkspace from './PublicStoreWorkspace';
+import type {RepeatItem} from './RepeatPurchase';
 import {orderReference} from '@/lib/order-reference';
 import {workshopFormErrors} from '@/lib/workshop-form';
 import WorkspaceNavigation from './WorkspaceNavigation';
@@ -123,6 +128,9 @@ export default function WorkshopCabinet({
       state.active.key +
       ":" +
       state.active.selectedBranchId;
+  const purchaseForm=useRef<HTMLFormElement>(null);
+  const [storeBranch,setStoreBranch]=useState<string|null>(null);
+  const [repeatOffer,setRepeatOffer]=useState<string|null>(null);
   const [fieldErrors,setFieldErrors]=useState<Record<string,'required'|'invalid'>>({});
   const focusInvalid=(name:string)=>requestAnimationFrame(()=>draftForm.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus());
   const [tab, setTab] = useState<Tab>("today"),
@@ -484,9 +492,13 @@ export default function WorkshopCabinet({
     setPurchase(null);
     go("search");
   }
+  useEffect(()=>{if(purchase){purchaseForm.current?.focus({preventScroll:true});purchaseForm.current?.scrollIntoView({block:"start"});}},[purchase]);
+  function repeatItem(item:RepeatItem){setStoreBranch(item.branchId??null);setRepeatOffer(item.offerId);setPartQuery(item.partNumber);setPartQuantity(String(item.quantity*(item.salePackQuantity??1)));setPurchase(null);go("search");}
+  function chooseStorePart(o:any){if(!o.price||o.stockStatus==="out_of_stock"){setError("OFFER_UNAVAILABLE");return;}setError("");if(!hasOrderVin(vehicles.find(r=>r.id===purchaseVehicle)?.data.vin)){setError("ORDER_VIN_REQUIRED");return;}setPurchase({...o,quantity:o.purchaseTerms.salePacks,vehicleId:purchaseVehicle,visitId:purchaseVisit});setAck(false);setStockAck(false);key.current=crypto.randomUUID();}
   async function order(e: FormEvent) {
     e.preventDefault();
     if (!purchase || sending.current) return;
+    if(!hasOrderVin(records.find(r=>r.id===purchase.vehicleId)?.data.vin)){setError("ORDER_VIN_REQUIRED");return;}
     sending.current = true;
     setBusy(true);
     setError("");
@@ -608,7 +620,7 @@ export default function WorkshopCabinet({
   }
   return (
     <div className="content-width service-cabinet-shell">
-      <WorkspaceNavigation locale={locale} label={c("title")} busy={busy} items={nav.filter(([id])=>!["purchases","messages"].includes(id)||canPurchase).filter(([id])=>id!=="partners"||canPartner).map(([id,icon])=>({id,label:c(id),icon,active:tab===id,onClick:()=>go(id)}))}/>
+      <WorkspaceNavigation locale={locale} label={c("title")} busy={busy} items={nav.filter(([id])=>!["purchases","messages"].includes(id)||canPurchase).filter(([id])=>id!=="partners"||canPartner).map(([id,icon])=>({id,label:id==="purchases"?purchaseCopy(locale).history:c(id),icon,active:tab===id,onClick:()=>go(id)}))}/>
       <div className="service-cabinet-main">
         <div className="service-cabinet-heading">
           <div>
@@ -1016,7 +1028,7 @@ export default function WorkshopCabinet({
               </div>
             )}
             {vehicleTab === "purchases" && (
-              <WorkshopTrade
+              <WorkshopTrade onRepeat={repeatItem}
                 locale={locale}
                 orders={orders.filter(
                   (o) => o.context?.vehicleId === vehicle.id,
@@ -1074,6 +1086,7 @@ export default function WorkshopCabinet({
         )}
         {tab === "search" && (
           <>
+            {canPurchase&&<SavedStores key={state.active.key} locale={locale} onOpen={id=>{setStoreBranch(id);setRepeatOffer(null);}}/>}
             <section className="service-cabinet-panel">
               <div className="service-cabinet-fields">
                 <label className="wide">
@@ -1096,7 +1109,7 @@ export default function WorkshopCabinet({
                   </select>
                 </label>
                 <label>
-                  {c("quantity")}
+                  {partPurchaseCopy(locale).quantity}
                   <input
                     value={partQuantity}
                     inputMode="numeric"
@@ -1109,6 +1122,7 @@ export default function WorkshopCabinet({
                     value={purchaseVehicle}
                     onChange={(e) => {
                       setPurchaseVehicle(e.target.value);
+                      if(error==="ORDER_VIN_REQUIRED")setError("");
                       setPurchaseVisit("");
                     }}
                   >
@@ -1144,13 +1158,15 @@ export default function WorkshopCabinet({
                   </select>
                 </label>
               </div>
+              {!hasOrderVin(vehicles.find(r=>r.id===purchaseVehicle)?.data.vin)&&<p className="service-cabinet-note">{purchaseCopy(locale).vin}</p>}
               {purchaseVehicle && (
                 <p className="service-cabinet-note">{c("fitment")}</p>
               )}
             </section>
             {searching && <p role="status">{c("loading")}</p>}
             <div className="service-cabinet-list">
-              {offers.map((o) => (
+              {storeBranch&&<PublicStoreWorkspace canSave locale={locale} branchId={storeBranch} offerId={repeatOffer} requestedQuantity={Number(normalizeSearch(partQuantity))||1} onBranch={setStoreBranch} onBack={()=>{setStoreBranch(null);setRepeatOffer(null);}} onChoose={canPurchase?chooseStorePart:undefined}/>}
+              {!storeBranch&&offers.map((o) => (
                 <article className="service-cabinet-row" key={o.id}>
                   <h3>{o.name[locale]}</h3>
                   <bdi>
@@ -1170,15 +1186,17 @@ export default function WorkshopCabinet({
                       ? formatDate(o.checkedAt, locale)
                       : c("unknown")}
                   </small>
+                  {canPurchase&&o.branchId&&<SaveStoreButton locale={locale} branchId={o.branchId}/>}
                   {canPurchase && (
                     <div className="service-cabinet-actions">
                       <button
                         disabled={!o.price || o.stockStatus === "out_of_stock"}
                         className="secondary-button"
                         onClick={() => {
+                          if(!hasOrderVin(vehicles.find(r=>r.id===purchaseVehicle)?.data.vin)){setError("ORDER_VIN_REQUIRED");return;}
                           setPurchase({
                             ...o,
-                            quantity: Number(normalizeSearch(partQuantity)),
+                            quantity: o.purchaseTerms?.salePacks ?? Number(normalizeSearch(partQuantity)),
                             vehicleId: purchaseVehicle,
                             visitId: purchaseVisit,
                           });
@@ -1195,7 +1213,7 @@ export default function WorkshopCabinet({
               ))}
             </div>
             {purchase && (
-              <form className="service-cabinet-panel" onSubmit={order}>
+              <form ref={purchaseForm} tabIndex={-1} style={{scrollMarginBlockStart:110}} className="service-cabinet-panel" onSubmit={order}>
                 <h2>{c("submitOrder")}</h2>
                 <p>
                   {c("buyer")}: {state.active.name}
@@ -1249,7 +1267,7 @@ export default function WorkshopCabinet({
           </>
         )}
         {["purchases", "messages"].includes(tab) && canPurchase && (
-          <WorkshopTrade
+          <WorkshopTrade onRepeat={repeatItem}
             key={tab}
             locale={locale}
             orders={orders}

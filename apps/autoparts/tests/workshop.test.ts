@@ -394,6 +394,7 @@ test("changed offer rejected; two sellers have independent orders", async () => 
         offerId: "fixture-1",
         quantity: 1,
         reviewedPrice: "1.00",
+        vehicleId:car.id,fitmentAcknowledged:true,
         idempotencyKey: randomUUID(),
       })
     ).status,
@@ -403,9 +404,23 @@ test("changed offer rejected; two sellers have independent orders", async () => 
     offerId: "fixture-2",
     quantity: 1,
     reviewedPrice: "38.50",
+    vehicleId:car.id,fitmentAcknowledged:true,
   });
   assert.notEqual(r.order.id, order.id);
   assert.equal((await req(seller, "GET", "orders/" + r.order.id)).status, 404);
+});
+test('workshop order requires VIN; saved stores are isolated from personal and other workshop accounts',async()=>{
+ const payload={offerId:'fixture-1',quantity:1,reviewedPrice:'42.00',fitmentAcknowledged:true,idempotencyKey:randomUUID()};
+ const missing=await req(a,'POST','workshop-trade',payload);assert.equal(missing.status,422);assert.equal(missing.data.error.code,'ORDER_VIN_REQUIRED');
+ const without=await create('vehicle',{customerId:client.id,description:'Synthetic manual car without VIN',make:'Manual',model:'No VIN'});
+ const invalid=await req(a,'POST','workshop-trade',{...payload,vehicleId:without.id});assert.equal(invalid.status,422);assert.equal(invalid.data.error.code,'ORDER_VIN_REQUIRED');
+ const path='saved-stores/branch-demo-riyadh';await ok(a,'PUT',path,{});
+ assert.equal((await ok(a,'GET','saved-stores')).stores.length,1);assert.equal((await ok(b,'GET','saved-stores')).stores.length,0);
+ await ok(a,'POST','workspaces/switch',{workspaceKey:'personal'});const personal={...a,workspace:'personal'};
+ assert.equal((await ok(personal,'GET','saved-stores')).stores.length,0);
+ assert.equal((await req(a,'GET','saved-stores')).status,409);
+ await ok(personal,'POST','workspaces/switch',{workspaceKey:a.workspace});
+ assert.equal((await ok(a,'GET','saved-stores')).stores.length,1);await ok(a,'DELETE',path,{});
 });
 test("store changes terms, service explicitly accepts; later vehicle edit cannot alter order snapshot", async () => {
   const denied = await req(seller, "POST", `orders/${order.id}/confirm`, {

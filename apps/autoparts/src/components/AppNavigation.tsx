@@ -1,4 +1,5 @@
 "use client";
+import {purchaseCopy} from '@/lib/purchase-policy';
 import WorkspaceNavigation from './WorkspaceNavigation';
 import {Search,CarFront,MessageSquare,FileText,UserRound,Bookmark,ShoppingBag,Store,Wrench,MapPin,ShieldCheck,Boxes,Settings2,UsersRound,type LucideIcon} from 'lucide-react';
 import {storeSection,storeDeskCopy} from '@/lib/store-desk';
@@ -9,5 +10,5 @@ const icons:Record<AppAction,LucideIcon>={catalog:Search,vehicles:CarFront,messa
 export default function AppNavigation({locale,kind,view,sellerTab,unread,busy,onNavigate}:{locale:Locale;kind:string;view:string;sellerTab:string;unread:boolean;busy:boolean;onNavigate:(action:AppAction)=>void}){
  const desk=storeDeskCopy(locale);const c={...labels[locale],inventory:desk.inventory,partners:desk.partners,settings:desk.settings,...(kind==='store'?{catalog:desk.catalog,orders:desk.orders}:{})};const personal=kind==='personal';
  const items:AppAction[]=personal?['catalog','vehicles','messages','orders','account','saved','cart']:kind==='store'?['orders','messages','inventory','catalog','partners','settings']:kind==='workshop'?['workshop','catalog','branches','account']:['reviews','account'];
- return <WorkspaceNavigation locale={locale} label={c.nav} busy={busy} items={items.map(action=>({id:action,label:c[action],icon:icons[action],active:kind==='store'?storeSection(view,sellerTab)===action:view===action||(action==='orders'&&view==='fitment'),unread:action==='messages'&&unread,desktopOnly:personal&&['saved','cart'].includes(action),onClick:()=>onNavigate(action)}))}/>;
+ return <WorkspaceNavigation locale={locale} label={c.nav} busy={busy} items={items.map(action=>({id:action,label:personal&&action==='orders'?purchaseCopy(locale).history:c[action],icon:icons[action],active:kind==='store'?storeSection(view,sellerTab)===action:view===action||(action==='orders'&&view==='fitment'),unread:action==='messages'&&unread,desktopOnly:personal&&['saved','cart'].includes(action),onClick:()=>onNavigate(action)}))}/>;
 }

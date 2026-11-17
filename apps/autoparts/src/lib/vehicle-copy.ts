@@ -1,3 +1,4 @@
+import {purchaseCopy} from './purchase-policy';
 import { type Locale, translate } from './i18n';
 
 const en = {
@@ -15,6 +16,7 @@ const ar: typeof en = {
 export type VehicleCopyKey = keyof typeof en;
 export function vehicleCopy(locale: Locale, key: VehicleCopyKey): string { return ({ en, ru, ar })[locale][key]; }
 export function vehicleError(locale: Locale, code: string): string {
+  if(code==='ORDER_VIN_REQUIRED')return purchaseCopy(locale).vin;
   const normalized = code.toLowerCase();
   const key: Record<string, VehicleCopyKey> = { vehicle_source_unavailable:'restoreUnavailable', vehicle_exists:'duplicate', fitment_confirmation_required:'stale', fitment_incompatible:'incompatible', vehicle_context_changed:'stale', city_required:'cityRequired', fitment_details_required:'requestRequired', invalid_vin: 'vinInvalid', vin_invalid:'vinInvalid', vehicle_duplicate:'duplicate', duplicate_vin:'duplicate', vehicle_version_conflict:'stale', vehicle_version_changed:'stale', fitment_required:'stale', fitment_conflict:'stale', fitment_not_confirmed:'stale', invalid_city:'cityRequired', vehicle_context_required:'contextMissing', vehicle_required:'contextMissing', vehicle_not_found:'stale', invalid_fitment_query:'requestRequired' };
   if (key[normalized]) return vehicleCopy(locale,key[normalized]);

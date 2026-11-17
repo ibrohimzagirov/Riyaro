@@ -1,3 +1,4 @@
+import {hasOrderVin} from './purchase-policy';
 import {availableStockSql,availableStockStatusSql} from './reservation-stock';
 import {allowedBranchIds} from './branches';
 import {publicBranchSql,samePublicBranch,type PublicBranch} from './public-branch';
@@ -157,6 +158,7 @@ function reasonText(value: unknown, required = false): string | null {
 /** Conversion shares the caller transaction and never modifies its existing cart. */
 export async function createSelectionOrder(client:PoolClient,user:DemoUser,requestId:string,offerId:string,vehicle:VehicleSnapshot|null,amount:unknown,acknowledged:boolean) {
   buyer(user);
+  if(!hasOrderVin(vehicle?.vin))throw new TradingError('ORDER_VIN_REQUIRED',422);
   const count = quantity(amount);
   const fresh = await offer(client,offerId,true);
   minimumPurchase(fresh,count);
@@ -298,6 +300,7 @@ export async function dispatchTrade(client: PoolClient, method: string, path: st
     version(input.cartVersion, currentVersion);
     const items = await cartItems(client, user.id);
     if (!items.length) throw new TradingError('CART_EMPTY', 422);
+    if(items.some(item=>!hasOrderVin(item.vehicle?.vin)))throw new TradingError('ORDER_VIN_REQUIRED',422);
     const changes = [];
     const checkedItems:CartItem[]=[];
     for (const item of items) {
@@ -406,6 +409,7 @@ export async function dispatchTrade(client: PoolClient, method: string, path: st
 
 /** Organizational procurement shares the existing quote, confirmation, cancellation and seller queue. */
 export async function createWorkshopOrder(client:PoolClient,user:DemoUser,input:{offerId:string;quantity:number;reviewedPrice:string;availabilityAcknowledged:boolean;context:Record<string,unknown>;branchId:string}){
+ if(!hasOrderVin(input.context.vin))throw new TradingError('ORDER_VIN_REQUIRED',422);
  const fresh=await offer(client,input.offerId);const count=quantity(input.quantity);minimumPurchase(fresh,count);available(fresh,count,input.availabilityAcknowledged);
  if(fresh.price!==input.reviewedPrice)throw new TradingError('OFFER_CHANGED',409);
  const item:CartItem={...fresh,...generalContext(),lineId:randomUUID(),quantity:count,availabilityAcknowledged:input.availabilityAcknowledged};

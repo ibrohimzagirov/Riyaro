@@ -1,3 +1,4 @@
+import {hasOrderVin} from './purchase-policy';
 import {availableStockSql,availableStockStatusSql,reservationDayEnd} from './reservation-stock';
 import {purchasingTerms,searchQuantity,pricePage,comparePurchasePrices,PriceOrderError} from './price-order';
 import {publicBranchSql,samePublicBranch,type PublicBranch} from './public-branch';
@@ -366,6 +367,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     }
     if (!canonical.vehicleId && canonical.vehicleVersion !== null) throw new VehicleError('VEHICLE_REQUIRED', 422);
     const vehicle = canonical.vehicleId ? await getVehicleSnapshot(client, user.id, canonical.vehicleId, canonical.vehicleVersion) : null;
+    if(!hasOrderVin(vehicle?.vin))throw new VehicleError('ORDER_VIN_REQUIRED',422);
     if (!canonical.offerId && !canonical.query && !canonical.category && !canonical.message) throw new VehicleError('FITMENT_DETAILS_REQUIRED', 422);
     const org = (await client.query('SELECT id,name,city,restricted,public_listing FROM organizations WHERE id=$1 FOR SHARE', [canonical.organizationId])).rows[0];
     if (!org || org.restricted || !org.public_listing) throw new VehicleError('STORE_UNAVAILABLE', 409);
@@ -479,6 +481,7 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     const prior=(await client.query('SELECT * FROM selection_reservations WHERE request_id=$1',[row.id])).rows[0];
     if(prior?.idempotency_key===input.idempotencyKey&&prior.actor_id===user.id)return {request:await requestView(client,row),replayed:true};
     checkVersion(input.expectedVersion,row.version);
+    if(!hasOrderVin(row.vehicle_snapshot?.vin))throw new VehicleError('ORDER_VIN_REQUIRED',422);
     if(row.linked_order_id)throw new VehicleError('FITMENT_REQUEST_CONVERTED',409);
     if(prior&&!prior.cancelled_at&&new Date(prior.expires_at).getTime()>Date.now())throw new VehicleError('RESERVATION_ACTIVE',409);
     const current=(await client.query('SELECT offer_binding FROM fitment_request_events WHERE request_id=$1 AND offer_binding IS NOT NULL ORDER BY version DESC LIMIT 1',[row.id])).rows[0]?.offer_binding as OfferBinding|undefined;

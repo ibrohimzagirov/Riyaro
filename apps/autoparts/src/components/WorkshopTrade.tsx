@@ -1,4 +1,5 @@
 "use client";
+import RepeatPurchase,{type RepeatItem} from './RepeatPurchase';
 import OrderIdentifier from './OrderIdentifier';
 import {orderReference} from '@/lib/order-reference';
 import { useEffect, useRef, useState } from "react";
@@ -133,6 +134,7 @@ export function WorkshopMessages({
 }
 export default function WorkshopTrade({
   locale,
+  onRepeat,
   orders,
   store = false,
   onReload,
@@ -141,6 +143,7 @@ export default function WorkshopTrade({
   messagesOnly = false,
 }: {
   locale: Locale;
+  onRepeat?:(item:RepeatItem)=>void;
   orders: WorkshopOrder[];
   store?: boolean;
   onReload: () => Promise<void>;
@@ -440,6 +443,7 @@ export default function WorkshopTrade({
           </>
         )}
       </section>
+      {!store&&!messagesOnly&&onRepeat&&<RepeatPurchase locale={locale} items={selected.quote.items} onRepeat={onRepeat}/>}
       <WorkshopMessages
         key={selected.id}
         locale={locale}

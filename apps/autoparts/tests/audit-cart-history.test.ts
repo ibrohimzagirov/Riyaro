@@ -1,3 +1,4 @@
+import {vinFixture,confirmFixture} from './vin-fixture';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -46,29 +47,30 @@ after(async () => {
   } finally { await pool.end(); }
 });
 async function cart(who: Actor) { const result = await call(who,'GET','cart'); ok(result); return result.data.cart as {version:number;items:CartItem[]}; }
-async function add(who: Actor, extra: Record<string,unknown> = {}) { return call(who,'POST','cart/items',{expectedVersion:(await cart(who)).version,offerId:'fixture-1',quantity:1,...extra}); }
+async function add(who: Actor, extra: Record<string,unknown> = {}) { return call(who,'POST','cart/items',{...await vinFixture((m,p,b)=>call(who,m,p,b)),expectedVersion:(await cart(who)).version,offerId:'fixture-1',quantity:1,...extra}); }
 async function checkout(who: Actor) { return call(who,'POST','orders',{cartVersion:(await cart(who)).version,idempotencyKey:randomUUID()}); }
 test('F09 quantity change and repeated add cannot accept changed offer terms', async () => {
   const who = await actor(); ok(await add(who)); const saved = await cart(who);
-  const original = (await pool.query("SELECT price::text,part_number,quantity,name FROM offers WHERE id='fixture-1'")).rows[0];
+  const original = (await pool.query("SELECT price::text,part_number,quantity,name,item_condition,sale_unit,offer_variant FROM offers WHERE id='fixture-1'")).rows[0];
   try {
-    await pool.query("UPDATE offers SET price=price+2,part_number='DIFFERENT-PACK' WHERE id='fixture-1'");
+    await pool.query("UPDATE offers SET price=price+2,part_number='DIFFERENT-PACK',item_condition='new',sale_unit='piece',offer_variant='test changed pack' WHERE id='fixture-1'");
     let changes: {current:CartItem;previous:CartItem}[] = [];
-    for (const command of [{method:'PATCH',path:`cart/items/${saved.items[0].lineId}`,body:{quantity:3}},{method:'POST',path:'cart/items',body:{offerId:'fixture-1',quantity:1}}]) {
+    for (const command of [{method:'PATCH',path:`cart/items/${saved.items[0].lineId}`,body:{quantity:3}},{method:'POST',path:'cart/items',body:{...await vinFixture((m,p,b)=>call(who,m,p,b)),offerId:'fixture-1',quantity:1}}]) {
       const result = await call(who,command.method,command.path,{expectedVersion:saved.version,...command.body});
       assert.equal(result.status,409); assert.equal(result.data.error.code,'CART_OFFERS_CHANGED'); changes = result.data.error.details.changes;
-      assert.deepEqual(changes[0].previous,saved.items[0]); assert.equal(changes[0].current.partNumber,'DIFFERENT-PACK'); assert.equal(changes[0].current.comparisonIdentity,null);
+      assert.deepEqual(changes[0].previous,saved.items[0]); assert.equal(changes[0].current.partNumber,'DIFFERENT-PACK'); assert.equal(changes[0].current.comparisonIdentity?.variant,'test changed pack');
       assert.deepEqual(await cart(who),saved);
     }
     await pool.query("UPDATE offers SET price=price+3 WHERE id='fixture-1'");
     const changedAgain = await call(who,'POST','cart/refresh',{expectedVersion:saved.version,reviewedOffers:[changes[0].current]});
     assert.equal(changedAgain.status,409); assert.equal(changedAgain.data.error.code,'CART_OFFERS_CHANGED'); assert.deepEqual(await cart(who),saved);
     const reviewed = changedAgain.data.error.details.changes[0].current;
+    await confirmFixture((m,p,b)=>call(who,m,p,b),(m,p,b)=>call(seller,m,p,b),'fixture-1');
     const accepted = await call(who,'POST','cart/refresh',{expectedVersion:saved.version,reviewedOffers:[reviewed]}); ok(accepted);
     assert.equal(accepted.data.cart.items[0].quantity,1); assert.equal(accepted.data.cart.items[0].partNumber,'DIFFERENT-PACK');
     const modified = await call(who,'PATCH',`cart/items/${saved.items[0].lineId}`,{expectedVersion:accepted.data.cart.version,quantity:3}); ok(modified); assert.equal(modified.data.cart.items[0].quantity,3);
     const sent = await checkout(who); ok(sent); assert.equal(sent.data.orders[0].quote.items[0].quantity,3); assert.equal(sent.data.orders[0].quote.items[0].price,reviewed.price);
-  } finally { await pool.query("UPDATE offers SET price=$1,part_number=$2,quantity=$3,name=$4 WHERE id='fixture-1'",[original.price,original.part_number,original.quantity,original.name]); }
+  } finally { await pool.query("UPDATE offers SET price=$1,part_number=$2,quantity=$3,name=$4,item_condition=$5,sale_unit=$6,offer_variant=$7 WHERE id='fixture-1'",[original.price,original.part_number,original.quantity,original.name,original.item_condition,original.sale_unit,original.offer_variant]); }
 });
 test('F04 retrying the same explicit cart add is idempotent across stale versions and concurrent responses', async () => {
   const who = await actor(); const key = randomUUID(); const expectedVersion = (await cart(who)).version;
@@ -87,7 +89,7 @@ test('F06 keyset history reaches all 150 records without duplicates after newer 
   const orderIds: string[] = []; const requestIds: string[] = [];
   for (let i=0;i<150;i++) {
     ok(await add(who)); const order = await checkout(who); ok(order); orderIds.push(order.data.orders[0].id);
-    const request = await call(who,'POST','fitment/requests',{organizationId:'demo-riyadh',offerId:'fixture-1',idempotencyKey:randomUUID()}); ok(request); requestIds.push(request.data.request.id);
+    const request = await call(who,'POST','fitment/requests',{...await vinFixture((m,p,b)=>call(who,m,p,b)),organizationId:'demo-riyadh',offerId:'fixture-1',idempotencyKey:randomUUID()}); ok(request); requestIds.push(request.data.request.id);
   }
   // Deliberately exercise ties and microseconds that JavaScript Date would otherwise truncate.
   for (const [table,ids] of [['trade_orders',orderIds],['fitment_requests',requestIds]] as const) {
@@ -101,7 +103,7 @@ test('F06 keyset history reaches all 150 records without duplicates after newer 
       assert.ok(result.data[key].length<=17); ids.push(...result.data[key].map((row:{id:string})=>row.id)); cursor=result.data.nextCursor;
       if(first && insertNew) {
         if(key==='orders'){ok(await add(who));ok(await checkout(who));}
-        else ok(await call(who,'POST','fitment/requests',{organizationId:'demo-riyadh',offerId:'fixture-1',idempotencyKey:randomUUID()}));
+        else ok(await call(who,'POST','fitment/requests',{...await vinFixture((m,p,b)=>call(who,m,p,b)),organizationId:'demo-riyadh',offerId:'fixture-1',idempotencyKey:randomUUID()}));
         const foreign = await call(outsider,'GET',`${path.split('?')[0]}?limit=17&cursor=${cursor}`); assert.equal(foreign.status,422);
       }
       first=false;

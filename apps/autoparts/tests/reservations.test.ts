@@ -1,3 +1,4 @@
+import {vinFixture} from './vin-fixture';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -52,12 +53,13 @@ after(async () => {
   const ids = actors.map(a=>a.id);
   try {
     assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name,database);
-    for (const [table,column] of [['checkout_requests','buyer_id'],['trade_orders','buyer_id'],['carts','buyer_id'],['fitment_requests','buyer_id'],['vehicle_contexts','owner_id'],['vehicles','owner_id'],['sessions','user_id'],['organization_memberships','user_id'],['demo_users','id']]) await pool.query(`DELETE FROM ${table} WHERE ${column}=ANY($1::text[])`,[ids]);
+    await pool.query('DELETE FROM product_message_reads WHERE conversation_id IN (SELECT id FROM product_conversations WHERE buyer_id=ANY($1::text[]))',[ids]);await pool.query('DELETE FROM product_messages WHERE conversation_id IN (SELECT id FROM product_conversations WHERE buyer_id=ANY($1::text[]))',[ids]);
+    for (const [table,column] of [['product_conversations','buyer_id'],['audit_events','user_id'],['saved_stores','user_id'],['checkout_requests','buyer_id'],['trade_orders','buyer_id'],['carts','buyer_id'],['fitment_requests','buyer_id'],['vehicle_contexts','owner_id'],['vehicles','owner_id'],['sessions','user_id'],['organization_memberships','user_id'],['demo_users','id']]) await pool.query(`DELETE FROM ${table} WHERE ${column}=ANY($1::text[])`,[ids]);
   } finally { await pool.end(); }
 });
 
 async function request(who:Actor,quantity:number|null=1,offerId:string|null='fixture-1',car?:Vehicle){
- const result=await call(who,'POST','fitment/requests',{organizationId:'demo-riyadh',...(car?{vehicleId:car.id,vehicleVersion:car.version}:{}),...(offerId?{offerId}:{}),city:'Riyadh',query:'Test stock reservation',...(quantity===null?{}:{requestedQuantity:quantity}),idempotencyKey:randomUUID()});ok(result);return result.data.request;
+ const result=await call(who,'POST','fitment/requests',{organizationId:'demo-riyadh',...(car?{vehicleId:car.id,vehicleVersion:car.version}:await vinFixture((m,p,b)=>call(who,m,p,b))),...(offerId?{offerId}:{}),city:'Riyadh',query:'Test stock reservation',...(quantity===null?{}:{requestedQuantity:quantity}),idempotencyKey:randomUUID()});ok(result);return result.data.request;
 }
 async function reserve(id:string,version=1,key=randomUUID(),who=seller,offerId?:string){return call(who,'POST',`fitment/requests/${id}/reserve`,{expectedVersion:version,idempotencyKey:key,...(offerId?{offerId}:{})});}
 async function stock(){const result=await call(seller,'GET','seller/inventory');ok(result);return result.data.offers.find((o:{id:string})=>o.id==='fixture-1').quantity;}
@@ -87,4 +89,31 @@ test('reservation rejects buyers, other stores, missing quantities and wrong exa
  const general=await request(who,1,null);assert.equal((await reserve(general.id)).status,409);
  const selected=await reserve(general.id,1,randomUUID(),seller,'fixture-1');ok(selected);
  ok(await call(seller,'POST',`fitment/requests/${general.id}/reply`,{expectedVersion:2,decision:'unavailable'}));
+});
+
+
+test('requests and reservations cannot bypass VIN; public search and ordinary chat remain available',async()=>{
+ const who=await actor();
+ const missing=await call(who,'POST','fitment/requests',{organizationId:'demo-riyadh',offerId:'fixture-1',requestedQuantity:1,idempotencyKey:randomUUID()});
+ assert.equal(missing.status,422);assert.equal(missing.data.error.code,'ORDER_VIN_REQUIRED');
+ assert.equal((await pool.query('SELECT count(*)::int n FROM fitment_requests WHERE buyer_id=$1',[who.id])).rows[0].n,0);
+ ok(await call(who,'POST','fitment/search',{query:'04152',vehicleId:null}));
+ const message=await call(who,'POST','product-conversations',{offerId:'fixture-1',quantity:1,text:'Question without an order or VIN',idempotencyKey:randomUUID()});ok(message);
+ const row=await request(who);await pool.query('UPDATE fitment_requests SET vehicle_snapshot=NULL,vehicle_id=NULL,vehicle_version=NULL WHERE id=$1',[row.id]);
+ const denied=await reserve(row.id);assert.equal(denied.status,422);assert.equal(denied.data.error.code,'ORDER_VIN_REQUIRED');
+ assert.equal((await pool.query('SELECT count(*)::int n FROM selection_reservations WHERE request_id=$1',[row.id])).rows[0].n,0);
+
+});
+test('saved stores persist per account, are idempotent, reject sellers and unavailable branches, and can be removed',async()=>{
+ const who=await actor(),other=await actor();const path='saved-stores/branch-demo-riyadh';
+ assert.equal((await call({...who,cookie:''},'GET','saved-stores')).status,401);
+ assert.equal((await call(seller,'GET','saved-stores')).status,403);
+ ok(await call(who,'PUT',path,{}));ok(await call(who,'PUT',path,{}));
+ const saved=await call(who,'GET','saved-stores');ok(saved);assert.equal(saved.data.stores.length,1);assert.equal(saved.data.stores[0].id,'branch-demo-riyadh');
+ assert.equal((await call(other,'GET','saved-stores')).data.stores.length,0);
+ assert.equal((await call(who,'PUT','saved-stores/unknown',{})).status,404);
+ await pool.query("UPDATE organization_branches SET status='closing' WHERE id='branch-demo-riyadh'");
+ try{assert.equal((await call(other,'PUT',path,{})).status,404);assert.equal((await call(who,'GET','saved-stores')).data.stores[0].available,false);}
+ finally{await pool.query("UPDATE organization_branches SET status='active' WHERE id='branch-demo-riyadh'");}
+ ok(await call(who,'DELETE',path,{}));assert.equal((await call(who,'GET','saved-stores')).data.stores.length,0);
 });

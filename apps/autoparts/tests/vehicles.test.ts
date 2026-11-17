@@ -250,7 +250,8 @@ test('requested VIN returns four synthetic offers from general search and a save
 });
 
 test('selection chat keeps messages separate from decisions, enforces access and retries safely',async()=>{
- const created=await call('POST','fitment/requests',{vehicleId:null,city:'Riyadh',organizationId:'demo-riyadh',query:'Chat test part',message:'Original message',idempotencyKey:randomUUID()});
+ const car=await add('55555555555555555');
+ const created=await call('POST','fitment/requests',{vehicleId:car.id,vehicleVersion:car.version,city:'Riyadh',organizationId:'demo-riyadh',query:'Chat test part',message:'Original message',idempotencyKey:randomUUID()});
  assert.equal(created.status,200);const id=created.data.request.id;const basePath=`fitment/requests/${id}/messages`;
  const key=randomUUID();const send={message:'Is it available?',idempotencyKey:key};
  assert.equal((await call('POST',basePath+'?context=buyer',send)).status,200);
@@ -271,7 +272,8 @@ test('selection chat keeps messages separate from decisions, enforces access and
 });
 
 test('selection requests persist explicit quantity, validate it and keep legacy quantity unknown',async()=>{
- const payload={vehicleId:null,city:'Riyadh',organizationId:'demo-riyadh',query:'Quantity test',idempotencyKey:randomUUID(),requestedQuantity:2};
+ const car=await add('66666666666666666');
+ const payload={vehicleId:car.id,vehicleVersion:car.version,city:'Riyadh',organizationId:'demo-riyadh',query:'Quantity test',idempotencyKey:randomUUID(),requestedQuantity:2};
  const created=await call('POST','fitment/requests',payload);assert.equal(created.status,200);assert.equal(created.data.request.requestedQuantity,2);
  assert.equal((await call('GET',`fitment/requests/${created.data.request.id}?context=seller`,undefined,owner)).data.request.requestedQuantity,2);
  assert.equal((await call('POST','fitment/requests',payload)).data.replayed,true);

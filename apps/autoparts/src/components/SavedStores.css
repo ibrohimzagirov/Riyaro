@@ -1,0 +1,4 @@
+.saved-stores { margin-block: 12px 20px; min-width: 0; }
+.saved-stores>.vin-store-grid { margin-block-start: 12px; }
+.saved-stores .vin-store-grid>article>div { min-width: 0; overflow-wrap: anywhere; }
+.saved-stores .secondary-button { white-space: normal; }

@@ -1,3 +1,4 @@
+import {hasOrderVin} from './purchase-policy';
 import type { PoolClient } from "pg";
 import { pool } from "./db";
 import { branchAccess, allowedBranchIds } from "./branches";
@@ -139,6 +140,7 @@ export async function workshopTradeRoute(
         fitment: "needs_check",
         workPhone: org.work_phone,
       };
+      if (!input.vehicleId) fail("ORDER_VIN_REQUIRED",422);
       if (input.vehicleId) {
         const vehicle = await workshopRecord(
           db,
@@ -147,6 +149,7 @@ export async function workshopTradeRoute(
           "vehicle",
         );
         if (vehicle.archived) fail("WORKSHOP_ARCHIVED", 409);
+        if(!hasOrderVin(vehicle.data.vin))fail("ORDER_VIN_REQUIRED",422);
         if (input.fitmentAcknowledged !== true)
           fail("WORKSHOP_FITMENT_REQUIRED");
         context = {

@@ -1,3 +1,4 @@
+import {vinFixture} from './vin-fixture';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -231,33 +232,27 @@ test('checkout waits for a concurrent seller withdrawal and rereads its committe
   }
 });
 
-test('general and VIN cart lines remain separate, persist and create distinct contextual orders without borrowing active car', async () => {
-  const who=await actor(); const car=await vehicle(who);
-  ok(await call(who,'POST','vehicle-context',{vehicleId:car.id,city:'Riyadh'}));
-  ok(await call(who,'POST','cart/items',{expectedVersion:1,offerId:'fixture-1',quantity:1}));
-  ok(await call(who,'POST','cart/items',{expectedVersion:(await cart(who)).version,offerId:'fixture-1',quantity:1,vehicleId:null}));
-  ok(await add(who,car));
-  const before=await cart(who);assert.equal(before.items.length,2);
-  const general=before.items.find(i=>i.contextMode==='general')!;
-  assert.equal(general.quantity,2);assert.equal(general.vehicle,undefined);assert.equal(general.fitment?.status,'not_checked');
-  const vinLine=before.items.find(i=>i.vehicle)!;assert.notEqual(general.lineId,vinLine.lineId);
-  ok(await call(who,'POST','cart/refresh',{expectedVersion:before.version}));
-  const result=await checkout(who);ok(result);assert.equal(result.data.orders.length,2);
-  const generalOrder=result.data.orders.find((o:{contextMode:string})=>o.contextMode==='general');
-  assert.equal(generalOrder.vehicle,null);assert.equal(generalOrder.quote.items[0].quantity,2);assert.equal(generalOrder.quote.items[0].fitment.status,'not_checked');
-  const sellerView=await call(seller,'GET',`orders/${generalOrder.id}`);ok(sellerView);assert.equal(sellerView.data.order.contextMode,'general');
-  ok(await call(seller,'POST',`orders/${generalOrder.id}/confirm`,{expectedVersion:1}));
-  const changed=await call(who,'PATCH',`vehicles/${car.id}`,{expectedVersion:car.version,nickname:'Later change'});ok(changed);
-  assert.equal((await call(who,'GET',`orders/${generalOrder.id}`)).data.order.vehicle,null);
+test('general search/cart do not borrow active VIN; mixed checkout cannot create an order without VIN',async()=>{
+ const who=await actor(),car=await vehicle(who);
+ ok(await call(who,'POST','vehicle-context',{vehicleId:car.id,city:'Riyadh'}));
+ ok(await call(who,'POST','cart/items',{expectedVersion:1,offerId:'fixture-1',quantity:1}));ok(await add(who,car));
+ const before=await cart(who);assert.equal(before.items.length,2);
+ const general=before.items.find(i=>i.contextMode==='general')!;assert.equal(general.vehicle,undefined);
+ const rejected=await checkout(who);assert.equal(rejected.status,422);assert.equal(rejected.data.error.code,'ORDER_VIN_REQUIRED');
+ assert.equal((await pool.query('SELECT count(*)::int n FROM trade_orders WHERE buyer_id=$1',[who.id])).rows[0].n,0);
+ ok(await call(who,'DELETE',`cart/items/${general.lineId}`,{expectedVersion:before.version}));
+ const sent=await checkout(who);ok(sent);assert.equal(sent.data.orders.length,1);assert.equal(sent.data.orders[0].vehicle.vin,car.vin);
+ ok(await call(who,'PATCH',`vehicles/${car.id}`,{expectedVersion:car.version,nickname:'Later change'}));
+ assert.equal((await call(who,'GET',`orders/${sent.data.orders[0].id}`)).data.order.vehicle.version,car.version);
 });
 test('legacy no-vehicle cart remains removable and never silently becomes a general request',async()=>{
   const who=await actor();ok(await call(who,'POST','cart/items',{expectedVersion:1,offerId:'fixture-1',quantity:1}));
   await pool.query("UPDATE cart_items SET snapshot=snapshot-'contextMode' WHERE buyer_id=$1",[who.id]);
-  const before=await cart(who);const result=await checkout(who);assert.equal(result.status,422);assert.equal(result.data.error.code,'VEHICLE_REQUIRED');
+  const before=await cart(who);const result=await checkout(who);assert.equal(result.status,422);assert.equal(result.data.error.code,'ORDER_VIN_REQUIRED');
   ok(await call(who,'DELETE',`cart/items/${before.items[0].lineId}`,{expectedVersion:before.version}));
 });
 async function proposed(who:{cookie:string},car:Vehicle|null=null,offerId='fixture-1'){
-  const created=await call(who,'POST','fitment/requests',{...(car?{vehicleId:car.id,vehicleVersion:car.version}:{}),organizationId:'demo-riyadh',query:'Exact synthetic part',idempotencyKey:randomUUID()});ok(created);
+  const created=await call(who,'POST','fitment/requests',{...(car?{vehicleId:car.id,vehicleVersion:car.version}:await vinFixture((m,p,b)=>call(who,m,p,b))),organizationId:'demo-riyadh',query:'Exact synthetic part',idempotencyKey:randomUUID()});ok(created);
   const replied=await call(seller,'POST',`fitment/requests/${created.data.request.id}/reply`,{expectedVersion:1,decision:'confirmed',offerId,message:'Exact proposal for this request',validUntil:new Date(Date.now()+24*3600_000).toISOString()});ok(replied);
   return replied.data.request;
 }
@@ -274,13 +269,13 @@ test('explicit proposal choice creates one linked submitted order with exact ter
   const altered=await call(who,'POST',`fitment/requests/${request.id}/accept`,{...body,quantity:2});assert.equal(altered.status,409);
   assert.equal((await pool.query('SELECT count(*)::int AS count FROM trade_orders WHERE source_request_id=$1',[request.id])).rows[0].count,1);
 });
-test('general selection proposals keep VIN absent and acceptance is buyer-only and terms/expiry protected',async()=>{
+test('VIN selection proposals enforce buyer-only acceptance and terms/expiry protection',async()=>{
   const who=await actor();const outsider=await actor();const request=await proposed(who);
-  assert.equal(request.vehicle,null);assert.equal(request.contextMode,'general');assert.equal(request.history.at(-1).evidence,null);
+  assert.ok(request.vehicle.vin);assert.equal(request.contextMode,'vehicle');assert.ok(request.history.at(-1).evidence);
   const body={expectedVersion:request.version,quantity:1,idempotencyKey:randomUUID()};
   assert.equal((await call(outsider,'POST',`fitment/requests/${request.id}/accept`,body)).status,404);
   assert.equal((await call(seller,'POST',`fitment/requests/${request.id}/accept`,body)).status,403);
-  const accepted=await call(who,'POST',`fitment/requests/${request.id}/accept`,body);ok(accepted);assert.equal(accepted.data.order.vehicle,null);assert.equal(accepted.data.order.contextMode,'general');assert.equal(accepted.data.order.quote.items[0].fitment.status,'not_checked');
+  const accepted=await call(who,'POST',`fitment/requests/${request.id}/accept`,body);ok(accepted);assert.ok(accepted.data.order.vehicle.vin);assert.equal(accepted.data.order.contextMode,'vehicle');
   const expiring=await proposed(who);await pool.query("UPDATE fitment_request_events SET valid_until=now()-interval '1 second' WHERE request_id=$1 AND decision='confirmed'",[expiring.id]);
   const expired=await call(who,'POST',`fitment/requests/${expiring.id}/accept`,{...body,expectedVersion:expiring.version,idempotencyKey:randomUUID()});assert.equal(expired.status,409);assert.equal(expired.data.error.code,'FITMENT_PROPOSAL_EXPIRED');
   const changing=await proposed(who);const old=(await pool.query("SELECT price::text FROM offers WHERE id='fixture-1'")).rows[0].price;
