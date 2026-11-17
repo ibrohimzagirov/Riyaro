@@ -4,7 +4,7 @@ import {ArrowLeft,Check,MessageSquare,XCircle,RefreshCw} from 'lucide-react';
 import type {Order} from './TradingWorkspace';
 import type {Locale} from '@/lib/i18n';
 import {translate} from '@/lib/i18n';
-import {formatDate} from '@/lib/format';
+import {formatDate,formatNumber} from '@/lib/format';
 import {orderReference} from '@/lib/order-reference';
 import {orderSheetCopy} from '@/lib/order-sheet-copy';
 import OrderIdentifier from './OrderIdentifier';
@@ -21,7 +21,7 @@ export default function SellerOrderSheet({order,locale,busy,terms,onBack,onRefre
  return <div className="seller-order-page">{back}<article className="seller-order-sheet">
  <header className="order-sheet-heading"><div><p>{c.title} <bdi>{orderReference(order.id)}</bdi></p><h1>{c.details}</h1><time dateTime={order.createdAt}>{formatDate(order.createdAt,locale)}</time></div><div className="order-heading-actions"><span className="request-status">{t(order.status==='awaiting_customer'?'awaitingBuyer':order.status)}</span><button className="icon-button" aria-label={c.refresh} disabled={busy} onClick={onRefresh}><RefreshCw size={18}/></button></div></header>
  <dl className="order-sheet-facts"><div><dt>{c.buyer}</dt><dd>{order.buyerName}</dd></div><div><dt>{c.branch}</dt><dd>{order.branch?.name||order.storeName[locale]} · {t(order.branch?.city||order.city)}</dd></div><div><dt>{c.vehicle}</dt><dd>{vehicle||c.noVehicle}{order.vehicle?.details&&<small>{[order.vehicle.details.make,order.vehicle.details.model,order.vehicle.details.year,order.vehicle.details.engine].filter(Boolean).join(' · ')}</small>}{order.workshopContext?.plate&&<small><bdi>{order.workshopContext.plate}</bdi></small>}</dd></div><div><dt>VIN</dt><dd>{vin?<bdi>{vin}</bdi>:<span>{c.noVin}</span>}</dd></div></dl>
- <section className="order-sheet-items" aria-label={c.items}><h2>{c.items}</h2>{terms}<div className="order-stock-note"><strong>{c.stock}</strong>{order.quote.items.map(item=><p key={item.lineId||item.offerId}><bdi>{item.partNumber}</bdi> · {t(item.stockStatus)}{item.checkedAt&&<> · {formatDate(item.checkedAt,locale)}</>}</p>)}</div></section>
+ <section className="order-sheet-items" aria-label={c.items}><h2>{c.items}</h2>{terms}<div className="order-stock-note"><strong>{c.stock}</strong>{order.quote.items.map(item=><p key={item.lineId||item.offerId}><bdi>{item.partNumber}</bdi> · {t(item.stockStatus)} · {c.remaining}: {item.availableQuantity==null?t('unknownAmount'):formatNumber(item.availableQuantity,locale)}</p>)}</div></section>
  <div className="order-pickup"><p>{c.payment}</p><p>{c.pickup}</p>{order.branch?.address&&<p>{order.branch.address}{order.branch.hours&&<> · {order.branch.hours}</>}</p>}</div>
  {order.status==='awaiting_customer'&&<p className="order-waiting" role="status">{c.waiting}</p>}
  <div className="order-controls"><div className="order-sheet-actions">
