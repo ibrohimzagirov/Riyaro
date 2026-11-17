@@ -104,6 +104,8 @@ export async function migrateAndSeed(): Promise<void> {
     await seedDemoMarketplace(client);
     const {seedDemoWorkshop}=await import('./demo-workshop');
     await seedDemoWorkshop(client);
+    const {seedPrivateBuyers}=await import('./demo-private-buyers');
+    await seedPrivateBuyers(client);
     await client.query('COMMIT');
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }

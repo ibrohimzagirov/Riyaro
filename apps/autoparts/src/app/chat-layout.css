@@ -90,3 +90,9 @@ html .messaging-view .selection-chat-card-branch{font-size:11px;color:var(--mute
 html .messaging-view .selection-chat-card-status{font-size:11px;color:var(--green)}
 html .messaging-view[dir=rtl] .selection-chat-card-caption svg{transform:scaleX(-1)}
 @media(max-width:600px){html .messaging-view .selection-chat-context{padding:8px 12px}html .messaging-view .selection-chat-card{width:100%;padding:10px;gap:10px}}
+
+/* Unread conversations use a bright count, independent of the selected row. */
+html .messaging-view{--chat-unread:#25d366;--chat-unread-ink:#062b16}
+html .messaging-view .unified-inbox-row.has-unread .unified-inbox-copy strong{font-weight:750}
+html .messaging-view .unified-inbox-meta b{display:inline-flex;align-items:center;justify-content:center;min-width:24px;min-height:24px;line-height:1.2;background:var(--chat-unread);color:var(--chat-unread-ink);font-weight:750}
+@media(forced-colors:active){html .messaging-view .unified-inbox-meta b{border:1px solid ButtonText}}

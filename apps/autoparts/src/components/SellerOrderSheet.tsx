@@ -1,4 +1,5 @@
 'use client';
+import {privateDemoIdentity} from '@/lib/private-demo-copy';
 import type {ReactNode} from 'react';
 import {ArrowLeft,Check,MessageSquare,XCircle,RefreshCw} from 'lucide-react';
 import type {Order} from './TradingWorkspace';
@@ -20,7 +21,7 @@ export default function SellerOrderSheet({order,locale,busy,terms,onBack,onRefre
  if(closed)return <div className="seller-order-page">{back}<article className="order-cancelled-sheet" aria-labelledby="cancelled-order-title"><XCircle size={48}/><p>{c.title} <bdi>{orderReference(order.id)}</bdi></p><h1 id="cancelled-order-title">{c.cancelled}</h1><p>{order.status==='cancelled'?c.cancelledBuyer:c.cancelledStore}</p>{reason&&<p dir="auto">{reason}</p>}</article></div>;
  return <div className="seller-order-page">{back}<article className="seller-order-sheet">
  <header className="order-sheet-heading"><div><p>{c.title} <bdi>{orderReference(order.id)}</bdi></p><h1>{c.details}</h1><time dateTime={order.createdAt}>{formatDate(order.createdAt,locale)}</time></div><div className="order-heading-actions"><span className="request-status">{t(order.status==='awaiting_customer'?'awaitingBuyer':order.status)}</span><button className="icon-button" aria-label={c.refresh} disabled={busy} onClick={onRefresh}><RefreshCw size={18}/></button></div></header>
- <dl className="order-sheet-facts"><div><dt>{c.buyer}</dt><dd>{order.buyerName}</dd></div><div><dt>{c.branch}</dt><dd>{order.branch?.name||order.storeName[locale]} · {t(order.branch?.city||order.city)}</dd></div><div><dt>{c.vehicle}</dt><dd>{vehicle||c.noVehicle}{order.vehicle?.details&&<small>{[order.vehicle.details.make,order.vehicle.details.model,order.vehicle.details.year,order.vehicle.details.engine].filter(Boolean).join(' · ')}</small>}{order.workshopContext?.plate&&<small><bdi>{order.workshopContext.plate}</bdi></small>}</dd></div><div><dt>VIN</dt><dd>{vin?<bdi>{vin}</bdi>:<span>{c.noVin}</span>}</dd></div></dl>
+ <dl className="order-sheet-facts"><div><dt>{c.buyer}</dt><dd>{privateDemoIdentity(order.buyerName,locale,order.id)}</dd></div><div><dt>{c.branch}</dt><dd>{order.branch?.name||order.storeName[locale]} · {t(order.branch?.city||order.city)}</dd></div><div><dt>{c.vehicle}</dt><dd>{vehicle||c.noVehicle}{order.vehicle?.details&&<small>{[order.vehicle.details.make,order.vehicle.details.model,order.vehicle.details.year,order.vehicle.details.engine].filter(Boolean).join(' · ')}</small>}{order.workshopContext?.plate&&<small><bdi>{order.workshopContext.plate}</bdi></small>}</dd></div><div><dt>VIN</dt><dd>{vin?<bdi>{vin}</bdi>:<span>{c.noVin}</span>}</dd></div></dl>
  <section className="order-sheet-items" aria-label={c.items}><h2>{c.items}</h2>{terms}<div className="order-stock-note">{order.quote.items.map(item=>{
   const absent=item.stockStatus==='out_of_stock'||item.availableQuantity===0;
   const tone=absent?'empty':item.stockStatus==='in_stock'?'available':'unknown';

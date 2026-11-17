@@ -64,3 +64,7 @@ html .native-app .seller-clickable-card{position:relative;cursor:pointer}
 html .native-app .seller-clickable-card .seller-card-open{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;border:0;border-radius:inherit;background:transparent;box-shadow:none;z-index:1}
 html .native-app .seller-clickable-card:has(.seller-card-open:focus-visible){outline:3px solid var(--focus);outline-offset:3px}
 @media(hover:hover){html .native-app .seller-clickable-card:hover{border-color:var(--control-border);background:var(--soft)}}
+
+/* A pending decision stays visible even after the order has been opened. */
+.seller-work-card.order-needs-response{--order-attention:#25d366;background:color-mix(in srgb,var(--order-attention) 12%,var(--white));border-color:var(--order-attention)}
+@media(forced-colors:active){.seller-work-card.order-needs-response{border:2px solid Highlight}}

@@ -1,3 +1,4 @@
+import {privateDemoMessageCopy} from './private-demo-copy';
 import {allowedBranchIds} from './branches';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
@@ -7,7 +8,7 @@ import type { DemoUser } from './server';
 
 export type MessageContext = 'buyer' | 'seller';
 export type OrderMessage = {
-  id: string; orderId: string; text: string; senderId: string; senderName: string;
+  id: string; orderId: string; text: string; demoText?:Record<'ru'|'en'|'ar',string>; senderId: string; senderName: string;
   senderRole: 'buyer' | 'owner' | 'staff'; senderContext: MessageContext; createdAt: string;
 };
 export class MessagingError extends Error {
@@ -51,7 +52,7 @@ function onlyQuery(params: URLSearchParams, keys: string[]) {
   for (const key of params.keys()) if (!keys.includes(key) || params.getAll(key).length !== 1) throw new MessagingError('INVALID_INPUT', 422);
 }
 function publicMessage(row: Record<string, unknown>): OrderMessage {
-  return { id: String(row.id), orderId: String(row.order_id), text: String(row.text), senderId: String(row.sender_id), senderName: String(row.sender_name),
+  return { id: String(row.id), orderId: String(row.order_id), text: String(row.text), demoText:privateDemoMessageCopy(String(row.order_id),row.idempotency_key,String(row.text)), senderId: String(row.sender_id), senderName: String(row.sender_name),
     senderRole: row.sender_role as OrderMessage['senderRole'], senderContext: row.sender_context as MessageContext, createdAt: new Date(row.created_at as string).toISOString() };
 }
 async function memberOrder(client: PoolClient, orderId: string, user: DemoUser, context: MessageContext, sending: boolean, writing=sending) {

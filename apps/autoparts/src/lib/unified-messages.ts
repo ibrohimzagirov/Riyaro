@@ -1,6 +1,6 @@
 import type {FitmentRequest} from './vehicle-types';
 import type {ProductConversation} from './product-message-types';
-export type OrderConversation={orderId:string;context:'buyer'|'seller';buyerName:string;storeName:Record<'ru'|'ar'|'en',string>;latestMessage:{id:string;text:string;createdAt:string};unreadCount:number};
+export type OrderConversation={orderId:string;context:'buyer'|'seller';buyerName:string;storeName:Record<'ru'|'ar'|'en',string>;latestMessage:{id:string;text:string;demoText?:Record<'ru'|'ar'|'en',string>;createdAt:string};unreadCount:number};
 export type SelectionConversation=FitmentRequest & {unreadCount:number};
 export type InboxConversation={kind:'selection';key:string;time:string;row:SelectionConversation}|{kind:'product';key:string;time:string;row:ProductConversation}|{kind:'order';key:string;time:string;row:OrderConversation};
 export function unifiedConversations(products:ProductConversation[],orders:OrderConversation[],selections:FitmentRequest[]=[]):InboxConversation[]{

@@ -101,3 +101,33 @@ test('workshop seed preserves edits, disabled accounts and original commercial h
   assert.equal((await db.query("SELECT count(*)::int n FROM trade_orders WHERE buyer_organization_id='demo-workshop'")).rows[0].n,count);
  }finally{await db.query('ROLLBACK');db.release();}
 });
+
+test('private buyer review set adds 45 VIN orders without replacing workshop or legacy history',async()=>{
+ const rows=(await pool.query("SELECT * FROM trade_orders WHERE id LIKE 'private-demo-v1-order-%' ORDER BY id")).rows;
+ assert.equal(rows.length,45);assert.equal(new Set(rows.map(r=>r.buyer_id)).size,9);
+ assert.ok(rows.every(r=>r.buyer_organization_id===null&&r.context_mode==='vehicle'&&/^[A-HJ-NPR-Z0-9]{17}$/.test(r.vehicle_snapshot.vin)));
+ assert.deepEqual([...new Set(rows.map(r=>r.status))].sort(),['awaiting_customer','cancelled','confirmed','rejected','submitted']);
+ for(const row of rows){const vehicle=(await pool.query('SELECT owner_id FROM vehicles WHERE id=$1',[row.vehicle_snapshot.id])).rows[0];assert.equal(vehicle.owner_id,row.buyer_id);}
+ const buyer=await call('','POST','session',{persona:'buyer'});ok(buyer);
+ const saved=await call(buyer.cookie,'GET','saved-stores');ok(saved);assert.ok(saved.data.stores.length>=3);
+ const history=await call(buyer.cookie,'GET','orders');ok(history);assert.equal(history.data.orders.filter((r:any)=>r.id.startsWith('private-demo-v1-')).length,5);
+ assert.equal((await call(buyer.cookie,'GET','orders/private-demo-v1-order-02')).status,404);
+ const own=await call(buyer.cookie,'GET','orders/private-demo-v1-order-01');ok(own);assert.equal(own.data.order.quote.items[0].quantity,1);assert.ok(own.data.order.vehicle.vin);
+ const completed=await call(buyer.cookie,'GET','seller/orders/private-demo-v1-order-37/fulfillment?context=buyer');ok(completed);assert.equal(completed.data.fulfillment.status,'completed');
+});
+
+test('private demo is idempotent and does not overwrite edited messages or orders',async()=>{
+ const {seedPrivateBuyers}=await import('../src/lib/demo-private-buyers');const db=await pool.connect();
+ try{await db.query('BEGIN');await db.query("UPDATE order_messages SET text='Manual test edit' WHERE order_id='private-demo-v1-order-01'");await db.query("UPDATE trade_orders SET buyer_name='Manual buyer name' WHERE id='private-demo-v1-order-01'");await seedPrivateBuyers(db);
+ assert.equal((await db.query("SELECT buyer_name FROM trade_orders WHERE id='private-demo-v1-order-01'")).rows[0].buyer_name,'Manual buyer name');assert.equal((await db.query("SELECT text FROM order_messages WHERE order_id='private-demo-v1-order-01'")).rows[0].text,'Manual test edit');assert.equal((await db.query("SELECT count(*)::int n FROM trade_orders WHERE id LIKE 'private-demo-v1-order-%'")).rows[0].n,45);
+ }finally{await db.query('ROLLBACK');db.release();}
+});
+
+test('seeded inbox has translated unread messages, reading leaves pending order unchanged',async()=>{
+ const owner=await call('','POST','session',{persona:'owner'});ok(owner);const inbox=await call(owner.cookie,'GET','inbox?context=seller&limit=100');ok(inbox);
+ const row=inbox.data.threads.find((r:any)=>r.orderId==='private-demo-v1-order-02');assert.ok(row);assert.equal(row.unreadCount,1);assert.ok(row.latestMessage.demoText.ar);assert.ok(row.latestMessage.demoText.ru);
+ ok(await call(owner.cookie,'GET','orders/'+row.orderId+'/messages?context=seller'));
+ const read=await call(owner.cookie,'POST','orders/'+row.orderId+'/messages/read',{context:'seller',messageId:row.latestMessage.id});ok(read);assert.equal(read.data.unreadCount,0);
+ const detail=await call(owner.cookie,'GET','orders/'+row.orderId);ok(detail);assert.equal(detail.data.order.status,'submitted');
+ await pool.query("DELETE FROM message_receipts WHERE user_id='demo-owner' AND context='seller' AND thread_id=$1",[row.orderId+'-thread']);
+});
