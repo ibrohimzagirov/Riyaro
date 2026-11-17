@@ -61,3 +61,51 @@ html .native-app .seller-orders-list .seller-work-card h3{font-size:17px;margin-
 }
 
 html .native-app .order-heading-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* Keep the seller's desktop order as one compact sheet, without clipping content. */
+@media(min-width:1100px){
+ html .native-app:has(.seller-order-page){padding-block-end:8px}
+ html .native-app .seller-orders-page:has(.seller-order-page){padding-block:8px}
+ html .native-app .seller-order-page{max-width:1120px}
+ html .native-app .order-sheet-back{margin-bottom:6px}
+ html .native-app .seller-order-sheet{padding:14px 20px}
+ html .native-app .order-sheet-heading{padding-bottom:10px;align-items:center}
+ html .native-app .order-sheet-heading h1{font-size:22px;margin-block:3px;line-height:1.2}
+ html .native-app .order-sheet-heading p,html .native-app .order-sheet-heading time{font-size:12px;line-height:1.3}
+ html .native-app .order-sheet-facts{grid-template-columns:1fr 1.15fr 1.3fr 1fr;gap:16px;margin-block:12px}
+ html .native-app .order-sheet-facts dt{margin-bottom:4px}
+ html .native-app .order-sheet-facts dd{font-size:13px;line-height:1.4}
+ html .native-app .order-sheet-items{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,1fr);gap:0 24px;padding-block:8px}
+ html .native-app .order-sheet-items>h2{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ html .native-app .seller-order-sheet .terms-list{display:contents}
+ html .native-app .seller-order-sheet .terms-row{grid-column:1/-1;grid-template-columns:minmax(0,1fr) 80px 125px 125px;gap:12px;padding:6px 0;align-items:start}
+ html .native-app .seller-order-sheet .terms-part strong{font-size:14px;line-height:1.4}
+ html .native-app .seller-order-sheet .terms-part>span{font-size:12px;line-height:1.4;margin-block:3px}
+ html .native-app .seller-order-sheet .trade-comparison{font-size:12px;line-height:1.4;margin-block:3px}
+ html .native-app .seller-order-sheet .fitment-quote-note{margin-block:3px;font-size:12px;line-height:1.4}
+ html .native-app .seller-order-sheet .terms-value{min-width:0;padding:0}
+ html .native-app .seller-order-sheet .terms-value>small{font-size:11px;line-height:1.4;margin-bottom:4px}
+ html .native-app .seller-order-sheet .trade-money{font-size:17px;line-height:1.4;white-space:normal}
+ html .native-app .seller-order-sheet .trade-money small{font-size:11px}
+ html .native-app .seller-order-sheet .terms-total{grid-column:1;padding:6px 0 0;min-height:44px;align-items:center}
+ html .native-app .order-stock-note{grid-column:2;align-self:start;margin:0;font-size:11px}
+ html .native-app .order-stock-note summary{min-height:44px}
+ html .native-app .order-pickup{padding-block:10px;font-size:12px;line-height:1.4}
+ html .native-app .order-pickup p+p{margin-top:3px}
+ html .native-app .order-controls{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px}
+ html .native-app .order-sheet-actions{gap:10px}
+ html .native-app .order-sheet-actions>button,html .native-app .order-preparation>button{min-height:44px;padding:10px 14px;font-size:13px}
+ html .native-app .order-preparation{flex:1;gap:12px;margin:0;padding:0;border:0;justify-content:flex-end;font-size:13px}
+ html .native-app .order-edit-terms{margin:0}
+ html .native-app .order-sheet-history{margin-top:10px;padding-top:0;font-size:12px}
+ html .native-app .order-sheet-history>summary{min-height:44px}
+}
+@media(min-width:1100px){
+ html .native-app .order-sheet-heading time{display:block}
+ html .native-app .seller-order-sheet .terms-part{gap:3px}
+ html .native-app .seller-order-sheet .terms-part :is(.trade-comparison,.fitment-quote-note){margin:0;font-size:12px;line-height:1.4}
+ html .native-app .seller-order-sheet .terms-part>span{margin:0}
+ html .native-app .order-pickup{display:flex;flex-wrap:wrap;gap:3px 16px}
+ html .native-app .order-pickup p+p{margin:0}
+ html .native-app .order-pickup p:nth-child(3){flex-basis:100%}
+}
