@@ -1,3 +1,4 @@
+import {navigationNotifications} from './navigation-notifications';
 import {availableStockSql,availableStockStatusSql} from './reservation-stock';
 import {unexpectedErrorResponse} from './unexpected-error';
 import {productMessagingRoute} from './product-messaging';
@@ -106,6 +107,7 @@ async function currentUser(request: Request, client?: PoolClient, lock = false):
     const path=canonicalPaths.get(request)??[],route=path.join('/');
     if(route!=='fitment/search')await branchAccess(client??pool,user,{expectedBranch:request.headers.get('x-nurtech-branch'),allowNetwork:request.method==='GET',permission:path[0]==='connector'?'seller.connector':path[0]==='store'?'seller.inventory':undefined});
   }
+  if(user.workspace.kind==='workshop'&&(canonicalPaths.get(request)??[]).join('/')==='navigation-notifications')await branchAccess(client??pool,user,{expectedBranch:request.headers.get('x-nurtech-branch'),allowNetwork:true});
   return user;
 }
 /** Enforce workspace boundaries inside the same transaction that holds live session and membership locks. */
@@ -123,6 +125,7 @@ async function authorizeLegacyRequest(request:Request,user:DemoUser,client?:Pool
  }
  if(path[0]==='product-conversations'){if(mode==='store')need('seller.messages');else if(mode!=='personal')deny();return;}
  if(path[0]==='workshop'){if(mode!=='workshop')deny();return;}
+ if(route==='navigation-notifications')return;
  if(path[0]==='saved-stores'){if(mode==='workshop')need('workshop.purchase');else if(mode!=='personal')deny();return;}
  if(mode==='workshop')deny();
  if(mode!=='store')return;
@@ -134,7 +137,7 @@ async function authorizeLegacyRequest(request:Request,user:DemoUser,client?:Pool
   if(context==='buyer')deny();return;
  }
  if(path[0]==='fitment'){
-  if(path.length===4&&path[3]==='messages'){need('seller.messages');need('seller.orders');return;}
+  if((path.length===4||path.length===5&&path[4]==='read')&&path[3]==='messages'){need('seller.messages');need('seller.orders');return;}
   need('seller.orders');if(request.method==='GET'&&path.length===2&&url.searchParams.get('context')==='seller')return;
   if(request.method==='GET'&&path.length===3){const own=(await (client??pool).query('SELECT 1 FROM fitment_requests WHERE id=$1 AND organization_id=$2',[path[2],user.organizationId])).rowCount;if(!own)throw new WorkspaceError('REQUEST_NOT_FOUND',404);return;}
   if(request.method==='POST'&&path.length===4&&['reply','reserve'].includes(path[3]))return;deny();
@@ -271,7 +274,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
     if(request.method==='GET'&&path.length===3&&path[0]==='public'&&path[1]==='branches')return json(await getPublicStoreBranch(path[2],new URL(request.url).searchParams.get('offerId'),new URL(request.url).searchParams.get('quantity')??undefined));
     if(request.method==='POST'&&route==='maps/search')return json(await searchMapAddresses((await body(request)).query));
     if(path[0]==='workshop-partners')return json(await workshopPartnersRoute(request,path,request.method==='GET'?{}:await body(request),tokenHash(request)));
-    if(path[0]==='workshop-messages'&&path.length===2)return json(await messagingRoute(request,['orders',path[1],'messages'],{body,currentUser:async(req,db)=>{const user=await workshopActor(db,req,tokenHash(req));workshopNeed(user,user.workspace.kind==='workshop'?'workshop.purchase':'seller.messages');return user;}}));
+    if(path[0]==='workshop-messages'&&(path.length===2||path.length===3&&path[2]==='read'))return json(await messagingRoute(request,['orders',path[1],'messages',...path.slice(2)],{body,currentUser:async(req,db)=>{const user=await workshopActor(db,req,tokenHash(req));workshopNeed(user,user.workspace.kind==='workshop'?'workshop.purchase':'seller.messages');return user;}}));
     if(path[0]==='workshop-trade')return json(await workshopTradeRoute(request,path,request.method==='GET'?{}:await body(request),tokenHash(request)));
     if(path[0]==='workshop'&&path[1]!=='jobs')return json(await workshopCabinetRoute(request,path,request.method==='GET'?{}:await body(request),tokenHash(request)));
     if(path[0]==='workspaces')return json(await workspaceRoute(request,path,request.method==='GET'?{}:await body(request),tokenHash(request)));
@@ -283,6 +286,7 @@ export async function handleRequest(request: Request, path: string[]): Promise<R
     if(path[0]==='workshop')return json(await workshopRoute(request,path,{body,currentUser}));
     if(path[0]==='seller')return json(await sellerRoute(request,path,{body,currentUser}));
     if(['vehicles','vehicle-context','fitment'].includes(path[0])) return json(await vehicleRoute(request,path,{body,currentUser}));
+    if(route==='navigation-notifications'&&request.method==='GET')return json(await navigationNotifications(request,{currentUser}));
     if(path[0]==='saved-stores')return json(await savedStoresRoute(request,path,{currentUser}));
     if(path[0]==='product-conversations')return json(await productMessagingRoute(request,path,{body,currentUser}));
     if (path[0] === 'inbox' || (path[0] === 'orders' && path[2] === 'messages')) return json(await messagingRoute(request, path, { body, currentUser }));

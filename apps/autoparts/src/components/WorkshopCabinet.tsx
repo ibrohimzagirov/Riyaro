@@ -1,4 +1,5 @@
 "use client";
+import {navigationBadgeLabel} from '@/lib/navigation-badges';
 import {hasOrderVin,purchaseCopy} from '@/lib/purchase-policy';
 import {SavedStores,SaveStoreButton} from './SavedStores';
 import {purchaseCopy as partPurchaseCopy} from '@/lib/purchase-copy';
@@ -114,8 +115,10 @@ export default function WorkshopCabinet({
   onChanged,
   onTeam,
   onPersonal,
+  unreadMessages=0,
 }: {
   locale: Locale;
+  unreadMessages?:number;
   state: WorkspaceState;
   onChanged: () => Promise<void>;
   onTeam: () => void;
@@ -620,7 +623,7 @@ export default function WorkshopCabinet({
   }
   return (
     <div className="content-width service-cabinet-shell">
-      <WorkspaceNavigation locale={locale} label={c("title")} busy={busy} items={nav.filter(([id])=>!["purchases","messages"].includes(id)||canPurchase).filter(([id])=>id!=="partners"||canPartner).map(([id,icon])=>({id,label:id==="purchases"?purchaseCopy(locale).history:c(id),icon,active:tab===id,onClick:()=>go(id)}))}/>
+      <WorkspaceNavigation locale={locale} label={c("title")} busy={busy} items={nav.filter(([id])=>!["purchases","messages"].includes(id)||canPurchase).filter(([id])=>id!=="partners"||canPartner).map(([id,icon])=>({id,label:id==="purchases"?purchaseCopy(locale).history:c(id),icon,active:tab===id,count:id==='messages'?unreadMessages:0,countLabel:navigationBadgeLabel(locale,'messages',unreadMessages),onClick:()=>go(id)}))}/>
       <div className="service-cabinet-main">
         <div className="service-cabinet-heading">
           <div>

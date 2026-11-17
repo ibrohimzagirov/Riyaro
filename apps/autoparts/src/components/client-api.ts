@@ -14,6 +14,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown, optio
   let result;
   try { result = await response.json(); } catch (error) { if (options?.signal?.aborted) throw error; throw new ApiError('server_error'); }
   if (!response.ok) throw new ApiError(result.error?.code ?? 'server_error', Array.isArray(result.error?.fields) ? result.error.fields : [], result.error?.details, response.status);
+  if(method!=='GET'&&typeof window!=='undefined'&&/^(orders|fitment\/requests|product-conversations|workshop-trade|workshop-messages)(\/|$)/.test(path))window.dispatchEvent(new Event('ghiyaro:notifications-changed'));
   return result as T;
 }
 export function readLocal(key: string): string | null { try { return localStorage.getItem(key); } catch { return null; } }

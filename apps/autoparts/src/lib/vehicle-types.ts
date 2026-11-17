@@ -38,6 +38,7 @@ export type FitmentRequestEvent = {
   offer: OfferBinding | null; evidence: FitmentEvidence | null; validUntil: string | null; createdAt: string;
 };
 export type FitmentRequest = {
+  unreadCount?:number;
   reservation?:{offerId:string;quantity:number;salePacks:number;expiresAt:string;status:'active'|'expired'|'cancelled'}|null;
   requestedQuantity?:number|null;
   chatLatest?:{text:string;createdAt:string}|null;

@@ -24,6 +24,16 @@ export default function SelectionMessages({id,context,locale,drafts,onBack,onBus
  const send=async()=>{if(pending.current||!text.trim()||!data)return;pending.current=true;setBusy(true);onBusy(true);setError('');const draft=drafts.current[key]??{text};if(draft.attempt!==text.trim()){draft.key=crypto.randomUUID();draft.attempt=text.trim();}draft.text=text;drafts.current[key]=draft;const controller=new AbortController();abort.current=controller;
  try{await api(path,'POST',{message:draft.attempt,idempotencyKey:draft.key},{signal:controller.signal});if(!live.current)return;drafts.current[key]={text:''};setText('');bottom.current=true;const page=await api<Page>(path,'GET',undefined,{signal:controller.signal});if(live.current){setData(page);onChanged();}}catch(e){if(live.current)setError(e instanceof ApiError?e.code:'connectionError');}finally{pending.current=false;if(live.current)setBusy(false);onBusy(false);}};
  const more=async()=>{if(!data?.nextBefore||busy)return;setBusy(true);try{const page=await api<Page>(path+'&before='+encodeURIComponent(data.nextBefore));if(live.current){bottom.current=false;setData(old=>old?{...old,messages:[...page.messages,...old.messages.filter(m=>!page.messages.some(n=>n.id===m.id))],nextBefore:page.nextBefore}:page);}}catch(e){if(live.current)setError(e instanceof ApiError?e.code:'connectionError');}finally{if(live.current)setBusy(false);}};
+ const changed=useRef(onChanged);changed.current=onChanged;
+ const acknowledged=useRef('');
+ useEffect(()=>{
+  if(!data||document.visibilityState==='hidden')return;
+  const readUpTo=data.messages.at(-1)?.id??'0',readVersion=data.request.version;
+  const marker=readUpTo+':'+readVersion;if(acknowledged.current===marker)return;
+  const controller=new AbortController();
+  void api(`fitment/requests/${encodeURIComponent(id)}/messages/read?context=${context}`,'POST',{readUpTo,readVersion},{signal:controller.signal}).then(()=>{if(!controller.signal.aborted){acknowledged.current=marker;changed.current();}}).catch(()=>{});
+  return()=>controller.abort();
+ },[data,id,context]);
  const r=data?.request;
  const legacy=r?[...(r.message?[{id:'initial',senderName:r.buyerName,senderContext:'buyer' as const,text:r.message,createdAt:r.createdAt}]:[]),...r.history.filter(e=>e.decision!=='submitted'&&e.message).map(e=>({id:'event:'+e.id,senderName:e.actorName,senderContext:(e.decision==='customer_reply'?'buyer':'seller') as 'buyer'|'seller',text:e.message!,createdAt:e.createdAt}))]:[];
  const messages=[...legacy,...(data?.messages??[])].sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt)||a.id.localeCompare(b.id));

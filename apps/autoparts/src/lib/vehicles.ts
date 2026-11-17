@@ -1,3 +1,4 @@
+import {selectionUnreadSql} from './selection-unread';
 import {hasOrderVin} from './purchase-policy';
 import {availableStockSql,availableStockStatusSql,reservationDayEnd} from './reservation-stock';
 import {purchasingTerms,searchQuantity,pricePage,comparePurchasePrices,PriceOrderError} from './price-order';
@@ -346,8 +347,12 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     const page = historyPage(params, `fitment:${seller ? 'seller:'+user.organizationId+':'+branchIds!.join(',') : 'buyer:'+user.id}`, () => { throw new VehicleError('INVALID_PAGINATION', 422); });
     const rows = (await client.query(`SELECT *,${historyTimestamp} FROM fitment_requests WHERE ${seller ? 'organization_id' : 'buyer_id'}=$1
       AND ($5::text[] IS NULL OR branch_id=ANY($5::text[])) AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::text)) ORDER BY created_at DESC,id DESC LIMIT $4 FOR SHARE`, [seller ? user.organizationId : user.id,page.at,page.id,page.limit+1,branchIds])).rows;
+    const messageBranches=seller&&user.workspace.permissions.includes('seller.messages')?await documentBranchIds(client,user,'seller.messages'):[];
     const requests = [];
-    for (const row of rows.slice(0,page.limit)) requests.push(await requestView(client, row));
+    for (const row of rows.slice(0,page.limit)) {
+      const unread=(!seller||messageBranches.includes(row.branch_id))?(await client.query(`SELECT ${selectionUnreadSql} AS count FROM fitment_requests f LEFT JOIN selection_message_reads receipt ON receipt.request_id=f.id AND receipt.user_id=$1 AND receipt.context=$2 WHERE f.id=$3`,[user.id,seller?'seller':'buyer',row.id])).rows[0].count:0;
+      requests.push({...await requestView(client,row),unreadCount:unread});
+    }
     const sellerOffers = seller ? (await client.query(offerSelect + ' WHERE f.organization_id=$1 AND f.published=true AND f.is_fixture=true AND o.restricted=false AND o.public_listing=true AND b.status IN (\'active\',\'closing\') AND f.branch_id=ANY($2::text[]) ORDER BY f.id', [user.organizationId,await documentBranchIds(client,user,'seller.orders')])).rows.map(offerView).filter(row => row.comparisonIdentity !== null) : [];
     return { requests, sellerOffers, nextCursor: page.next(rows) };
   }
@@ -389,15 +394,23 @@ async function dispatch(client: PoolClient, method: string, path: string[], inpu
     await addEvent(client, id, 1, 'submitted', user, canonical.message, selected, null);
     return { request: await requestView(client, row), replayed: false };
   }
-  if(path.length===4&&path[3]==='messages'&&['GET','POST'].includes(method)){
+  if((path.length===4||path.length===5&&path[4]==='read'&&method==='POST')&&path[3]==='messages'&&['GET','POST'].includes(method)){
     const row=await readRequest(client,path[2],user,method==='POST');
     if(context!=='buyer'&&context!=='seller')throw new VehicleError('INVALID_INPUT',422);
     const seller=context==='seller';
     if(seller){
       if(user.workspace.kind!=='store'||row.organization_id!==user.organizationId||!user.workspace.permissions.includes('seller.messages'))throw new VehicleError('FORBIDDEN',403);
       await requireDocumentBranch(client,user,row.branch_id,'seller.messages',method==='POST');
-      if(method==='POST'&&(await client.query('SELECT restricted FROM organizations WHERE id=$1',[user.organizationId])).rows[0]?.restricted)throw new VehicleError('STORE_RESTRICTED',403);
+      if(method==='POST'&&path[4]!=='read'&&(await client.query('SELECT restricted FROM organizations WHERE id=$1',[user.organizationId])).rows[0]?.restricted)throw new VehicleError('STORE_RESTRICTED',403);
     }else if(user.workspace.kind!=='personal'||row.buyer_id!==user.id)throw new VehicleError('FITMENT_REQUEST_NOT_FOUND',404);
+    if(path[4]==='read'){
+      keys(input,['readUpTo','readVersion']);
+      if(typeof input.readUpTo!=='string'||!/^\d{1,18}$/.test(input.readUpTo)||!Number.isInteger(input.readVersion)||Number(input.readVersion)<0||Number(input.readVersion)>row.version)throw new VehicleError('INVALID_INPUT',422);
+      if(input.readUpTo!=='0'&&!(await client.query('SELECT 1 FROM selection_messages WHERE request_id=$1 AND id=$2',[row.id,input.readUpTo])).rowCount)throw new VehicleError('INVALID_INPUT',422);
+      await client.query(`INSERT INTO selection_message_reads(request_id,user_id,context,read_up_to,read_version) VALUES($1,$2,$3,$4,$5)
+       ON CONFLICT(request_id,user_id,context) DO UPDATE SET read_up_to=GREATEST(selection_message_reads.read_up_to,EXCLUDED.read_up_to),read_version=GREATEST(selection_message_reads.read_version,EXCLUDED.read_version)`,[row.id,user.id,context,input.readUpTo,input.readVersion]);
+      return {ok:true};
+    }
     if(method==='POST'){
       keys(input,['message','idempotencyKey']);
       const message=text(input.message,2000,'INVALID_MESSAGE',true)!;

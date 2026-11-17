@@ -526,6 +526,19 @@ test("existing conversation supports organization and hides it from other servic
     workspaceKey: a.workspace,
   });
 });
+test("workshop unread badge uses its own orders and is cleared only by reading the conversation", async () => {
+  const before = await ok(a, "GET", "navigation-notifications");
+  const sent = await ok(seller, "POST", `orders/${order.id}/messages`, {context:"seller",text:"Synthetic collection update",idempotencyKey:randomUUID()});
+  const unread = await ok(a, "GET", "navigation-notifications");
+  assert.equal(unread.pendingOrders,0);
+  assert.equal(unread.unreadMessages,before.unreadMessages+1);
+  assert.equal((await ok(b,"GET","navigation-notifications")).unreadMessages,0);
+  await ok(a,"GET",`workshop-messages/${order.id}?context=buyer`);
+  assert.equal((await ok(a,"GET","navigation-notifications")).unreadMessages,unread.unreadMessages);
+  assert.equal((await req(b,"POST",`workshop-messages/${order.id}/read`,{context:"buyer",messageId:sent.message.id})).status,404);
+  await ok(a,"POST",`workshop-messages/${order.id}/read`,{context:"buyer",messageId:sent.message.id});
+  assert.equal((await ok(a,"GET","navigation-notifications")).unreadMessages,0);
+});
 test("store proposes rate, workshop alone accepts, outsiders cannot see terms", async () => {
   partner = (
     await action(

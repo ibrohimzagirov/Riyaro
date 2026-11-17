@@ -1,4 +1,5 @@
 'use client';
+import {useNavigationNotifications} from './useNavigationNotifications';
 import AppNavigation from './AppNavigation';
 import StoreSectionNavigation from './StoreSectionNavigation';
 import {storeSection,storeDeskCopy} from '@/lib/store-desk';
@@ -175,19 +176,9 @@ export default function AutopartsApp() {
   const [checkStore,setCheckStore]=useState<CheckStore|null>(null);
   const [checkSent,setCheckSent]=useState(false);
   const [checkQuery,setCheckQuery]=useState('');
-  const [hasUnread,setHasUnread]=useState(false);
-  const [storeProductUnread,setStoreProductUnread]=useState(false);
-  useEffect(()=>{
-    setStoreProductUnread(false);if(activeWorkspace?.kind!=='store'||!activeWorkspace.permissions.includes('seller.messages'))return;
-    const controller=new AbortController();let pending=false;
-    const poll=async()=>{if(pending||document.visibilityState==='hidden')return;pending=true;try{let before:string|null=null,unread=false;do{const page:{threads:{unreadCount:number}[];nextBefore:string|null}=await api('product-conversations'+(before?'?before='+before:''),'GET',undefined,{signal:controller.signal});unread=page.threads.some(t=>t.unreadCount>0);before=page.nextBefore;}while(before&&!unread);if(!controller.signal.aborted)setStoreProductUnread(unread);}catch{}finally{pending=false;}};
-    void poll();const timer=setInterval(()=>void poll(),15000);return()=>{controller.abort();clearInterval(timer);};
-  },[accountKey,view,activeWorkspace?.kind]);
-  useEffect(()=>{
-    setHasUnread(false);if(!eligibleVehicleOwner)return;let live=true;let polling=false;const controller=new AbortController();
-    const poll=async()=>{if(polling||document.visibilityState==='hidden')return;polling=true;try{let cursor:string|null=null;let unread=false;do{const page:{threads:{unreadCount:number}[];nextCursor:string|null}=await api<{threads:{unreadCount:number}[];nextCursor:string|null}>(`inbox?context=buyer&limit=100${cursor?`&cursor=${encodeURIComponent(cursor)}`:''}`,'GET',undefined,{signal:controller.signal});unread=page.threads.some(row=>row.unreadCount>0);cursor=page.nextCursor;}while(cursor&&!unread);if(!unread){let before:string|null=null;do{const products:{threads:{unreadCount:number}[];nextBefore:string|null}=await api('product-conversations'+(before?'?before='+before:''),'GET',undefined,{signal:controller.signal});unread=products.threads.some(row=>row.unreadCount>0);before=products.nextBefore;}while(before&&!unread);}if(live)setHasUnread(unread);}catch{}finally{polling=false;}};
-    void poll();const timer=setInterval(()=>void poll(),20000);return()=>{live=false;controller.abort();clearInterval(timer);};
-  },[accountKey,eligibleVehicleOwner,view]);
+  const notifications=useNavigationNotifications(accountKey,Boolean(data?.user&&!activeWorkspace?.accessLost&&['personal','store','workshop'].includes(activeWorkspace?.kind??'')));
+  const hasUnread=notifications.unreadMessages>0;
+  const storeProductUnread=activeWorkspace?.kind==='store'&&hasUnread;
   const [fitmentSearch,setFitmentSearch]=useState<{key:string;result:SearchResult}|null>(null);
   const [fitmentError,setFitmentError]=useState('');
   const [searchRevision,setSearchRevision]=useState(0);
@@ -311,7 +302,7 @@ export default function AutopartsApp() {
     <header className="site-header"><div className="header-inner"><button className="brand" onClick={()=>go('catalog')} aria-label={locale==='ar'?'غيارو':'Ghiyaro'}><Mark/><span><b>{locale==='ar'?'غيارو':'Ghiyaro'}<span className="brand-period">.</span></b><small>{locale==='ar'?'من NurTech':locale==='ru'?'от NurTech':'by NurTech'}</small></span></button>
       <div className="header-actions"><InstallApp locale={locale} request={installRequest}/><AppearanceControl locale={locale}/>{!workArea&&view!=='register'&&<button className={`header-cart ${view==='cart'?'active':''}`} aria-label={`${t('cart')} · ${cart?.items.length??0}`} onClick={()=>go('cart')}><ShoppingBag size={21}/>{Boolean(cart?.items.length)&&<span>{formatNumber(cart!.items.length,locale)}</span>}</button>}<div className="language-switch" aria-label={t('teamLanguage')}><button lang="ar" onClick={()=>setLocale('ar')} aria-pressed={locale==='ar'}>عربي</button><span/><button lang="en" onClick={()=>setLocale('en')} aria-pressed={locale==='en'}>EN</button><span/><button lang="ru" title={t('teamPreview')} aria-label={t('teamPreview')+' · RU'} onClick={()=>setLocale('ru')} aria-pressed={locale==='ru'}>RU</button></div><button className="account-button" disabled={cartBusy||profileBusy||messagingBusy} aria-label={wn.account} onClick={()=>setProfilesOpen(true)}><UserRound size={18}/><span>{data?.user ? data.user.name : wn.register}</span><ChevronDown size={14}/></button></div>
     </div></header>
-    {!(activeWorkspace?.kind==='workshop'&&['workshop','organization'].includes(view))&&<AppNavigation locale={locale} kind={activeWorkspace?.kind??'personal'} sellerTab={sellerTab} view={garageOpen?'vehicles':profilesOpen?'account':view} unread={personalMode?hasUnread:storeProductUnread} busy={cartBusy||profileBusy||messagingBusy} onNavigate={action=>{if(action==='inventory')openStoreTab('inventory');else if(action==='orders'&&activeWorkspace?.kind==='store')openStoreTab('work');else if(action==='settings')openStoreTab('store');else if(action==='vehicles')openGarage(false);else if(action==='account')setProfilesOpen(true);else if(action==='messages'){setMessageMode('products');go('messages');}else go(action);}}/>}
+    {!(activeWorkspace?.kind==='workshop'&&['workshop','organization'].includes(view))&&<AppNavigation locale={locale} kind={activeWorkspace?.kind??'personal'} sellerTab={sellerTab} view={garageOpen?'vehicles':profilesOpen?'account':view} unread={notifications.unreadMessages} pendingOrders={notifications.pendingOrders} busy={cartBusy||profileBusy||messagingBusy} onNavigate={action=>{if(action==='inventory')openStoreTab('inventory');else if(action==='orders'&&activeWorkspace?.kind==='store')openStoreTab('work');else if(action==='settings')openStoreTab('store');else if(action==='vehicles')openGarage(false);else if(action==='account')setProfilesOpen(true);else if(action==='messages'){setMessageMode('products');go('messages');}else go(action);}}/>}
     {view!=='messages'&&!(sellerArea&&storeArea==='orders')&&data?.user&&workspaceState&&activeWorkspace?.organizationId&&<div className="content-width store-branch-context"><BranchSelector locale={locale} state={workspaceState} compact busy={profileBusy||cartBusy||messagingBusy} onChange={id=>void switchBranch(id)}/></div>}
 
     <main id="main-content" tabIndex={-1}>
@@ -325,7 +316,7 @@ export default function AutopartsApp() {
       {view==='branches'&&workspaceState&&activeWorkspace?.organizationId&&<BranchWorkspace key={accountKey} locale={locale} state={workspaceState} onRefresh={()=>load()} onBack={()=>setView(workspaceHome(data?.user??null))}/>}
       {view==='register'&&<RegistrationWorkspace key={accountId} locale={locale} user={data?.user??null} initialKind={registrationKind} onComplete={finishRegistration} onCancel={()=>{if(guestIntent){setQuery(guestIntent.query);setQueryInput(guestIntent.query);saveGuestIntent(null);setView('catalog');}else setView(workspaceHome(data?.user??null));}}/>}
 
-      {['workshop','organization'].includes(view)&&activeWorkspace?.kind==='workshop'&&workspaceState&&<WorkshopCabinet key={accountKey} locale={locale} state={workspaceState} onChanged={()=>load()} onTeam={()=>setView('branches')} onPersonal={()=>void switchWorkspace('personal')}/>}
+      {['workshop','organization'].includes(view)&&activeWorkspace?.kind==='workshop'&&workspaceState&&<WorkshopCabinet unreadMessages={notifications.unreadMessages} key={accountKey} locale={locale} state={workspaceState} onChanged={()=>load()} onTeam={()=>setView('branches')} onPersonal={()=>void switchWorkspace('personal')}/>}
       {view==='organization'&&activeWorkspace?.kind!=='workshop'&&<OrganizationWorkspace key={accountKey} locale={locale} onChanged={()=>load()} onBrowseParts={()=>setView('catalog')} onBackToPersonal={()=>void switchWorkspace('personal')} onOpenStore={sellerArea&&activeWorkspace?.status==='active'?()=>setView('store'):undefined}/>}
       {sellerArea&&view==='partners'&&<WorkshopStoreExtension key={`store-partners-${accountKey}`} locale={locale} permissions={activeWorkspace.permissions}/>}
 

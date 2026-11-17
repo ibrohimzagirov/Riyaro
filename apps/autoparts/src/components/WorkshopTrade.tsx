@@ -40,6 +40,7 @@ export function WorkshopMessages({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const key = useRef(crypto.randomUUID());
+  const readPosition=useRef('');
   const context = store ? "seller" : "buyer";
   async function load(signal?: AbortSignal) {
     try {
@@ -56,13 +57,22 @@ export function WorkshopMessages({
   }
   useEffect(() => {
     setMessages([]);
+    readPosition.current='';
     setDraft("");
     setError("");
     key.current = crypto.randomUUID();
     const abort = new AbortController();
     void load(abort.signal);
-    return () => abort.abort();
+    const timer=setInterval(()=>{if(document.visibilityState==='visible')void load(abort.signal);},15000);
+    return () => {abort.abort();clearInterval(timer);};
   }, [orderId, context]);
+  useEffect(()=>{
+    const messageId=messages.at(-1)?.id;
+    if(!messageId||readPosition.current===messageId||document.visibilityState==='hidden')return;
+    const controller=new AbortController();
+    void api(`workshop-messages/${orderId}/read`,'POST',{context,messageId},{signal:controller.signal}).then(()=>{if(!controller.signal.aborted)readPosition.current=messageId;}).catch(()=>{});
+    return()=>controller.abort();
+  },[messages,orderId,context]);
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
