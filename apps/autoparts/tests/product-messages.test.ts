@@ -22,3 +22,49 @@ test('snapshot persists when listing and car change; an updated product starts a
 test('selected branch confines messages; network mode reads but cannot reply',async()=>{branch=ok(await call(owner,'POST','workspaces/branches',{name:'Chat test branch',city:'Jeddah',address:'Synthetic',pickupAvailable:false})).branch.id;ok(await call(owner,'POST','workspaces/branch-context',{branchId:branch}));assert.equal((await call(owner,'GET','product-conversations/'+threadId)).status,404);assert.ok(!ok(await call(owner,'GET','product-conversations')).threads.some((t:any)=>t.id===threadId));ok(await call(owner,'POST','workspaces/branch-context',{branchId:null}));ok(await call(owner,'GET','product-conversations/'+threadId));assert.equal((await call(owner,'POST','product-conversations/'+threadId+'/messages',{text:'network',idempotencyKey:randomUUID()})).data.error.code,'BRANCH_REQUIRED');ok(await call(owner,'POST','workspaces/branch-context',{branchId:'branch-demo-riyadh'}));});
 test('history and inbox pagination remain bounded and contain no duplicates',async()=>{for(let i=0;i<52;i++)ok(await call(buyer,'POST','product-conversations/'+threadId+'/messages',{text:'History '+i,idempotencyKey:randomUUID()}));const first=ok(await call(buyer,'GET','product-conversations/'+threadId));assert.equal(first.messages.length,50);assert.ok(first.nextBefore);const older=ok(await call(buyer,'GET','product-conversations/'+threadId+'?before='+first.nextBefore));assert.ok(older.messages.length>0);assert.equal(new Set([...first.messages,...older.messages].map(m=>m.id)).size,first.messages.length+older.messages.length);for(let i=10;i<62;i++)await question({quantity:i});const page=ok(await call(buyer,'GET','product-conversations'));assert.equal(page.threads.length,50);const next=ok(await call(buyer,'GET','product-conversations?before='+page.nextBefore));assert.ok(next.threads.length>0);assert.equal(new Set([...page.threads,...next.threads].map(t=>t.id)).size,page.threads.length+next.threads.length);});
 test('revoked store membership loses access immediately, including retries',async()=>{const colleague=await actor('owner','demo-riyadh');const actorId=users.at(-1);ok(await call(colleague,'POST','workspaces/branch-context',{branchId:'branch-demo-riyadh'}));const input={text:'Access check',idempotencyKey:randomUUID()};ok(await call(colleague,'POST','product-conversations/'+threadId+'/messages',input));await pool.query('UPDATE organization_memberships SET enabled=false WHERE user_id=$1',[actorId]);assert.equal((await call(colleague,'GET','product-conversations/'+threadId)).status,403);assert.equal((await call(colleague,'POST','product-conversations/'+threadId+'/messages',input)).status,403);});
+
+test('without a car both participants see the same product and greeting, with no order or reservation',async()=>{
+ const counts=async()=>(await pool.query('SELECT (SELECT count(*) FROM trade_orders) AS orders,(SELECT count(*) FROM selection_reservations) AS reservations')).rows[0];
+ const before=await counts(),q=await question({vehicleId:null,vehicleVersion:null,text:'Assalamu alaikum, a question without a reservation'});
+ const detail=ok(await call(buyer,'GET','product-conversations/'+q.conversationId));
+ assert.deepEqual(detail,ok(await call(owner,'GET','product-conversations/'+q.conversationId)));
+ assert.equal(detail.conversation.snapshot.vehicle,null);assert.equal(detail.conversation.snapshot.offerId,'fixture-1');
+ assert.equal(detail.messages[0].text,'Assalamu alaikum, a question without a reservation');
+ assert.deepEqual(await counts(),before);
+});
+test('product details use current stock and price and preserve the original shared card',async()=>{
+ const path='product-conversations/'+threadId;
+ const original=ok(await call(buyer,'GET',path)).conversation.snapshot;
+ const saved=(await pool.query("SELECT price,quantity,stock_status,published FROM offers WHERE id='fixture-1'")).rows[0];
+ try{
+  await pool.query("UPDATE offers SET price=321,quantity=7,stock_status='in_stock' WHERE id='fixture-1'");
+  const current=ok(await call(owner,'GET',path+'/product')).product;
+  assert.equal(current.offerId,'fixture-1');assert.equal(Number(current.price),321);assert.equal(current.availableQuantity,7);assert.equal(current.stockStatus,'in_stock');
+  assert.equal(current.branch.id,'branch-demo-riyadh');assert.equal(current.salePackQuantity,1);
+  assert.deepEqual(ok(await call(buyer,'GET',path+'/product')).product,current);
+  assert.deepEqual(ok(await call(buyer,'GET',path)).conversation.snapshot,original);
+  await pool.query("UPDATE offers SET quantity=0,stock_status='out_of_stock' WHERE id='fixture-1'");
+  const empty=ok(await call(owner,'GET',path+'/product')).product;
+  assert.equal(empty.availableQuantity,0);assert.equal(empty.stockStatus,'out_of_stock');
+  await pool.query("UPDATE offers SET quantity=NULL,stock_status='unknown' WHERE id='fixture-1'");
+  const unknown=ok(await call(buyer,'GET',path+'/product')).product;
+  assert.equal(unknown.availableQuantity,null);assert.equal(unknown.stockStatus,'unknown');
+  await pool.query("UPDATE offers SET published=false WHERE id='fixture-1'");
+  assert.equal(ok(await call(owner,'GET',path+'/product')).product,null);
+  assert.deepEqual(ok(await call(owner,'GET',path)).conversation.snapshot,original);
+ }finally{await pool.query("UPDATE offers SET price=$1,quantity=$2,stock_status=$3,published=$4 WHERE id='fixture-1'",[saved.price,saved.quantity,saved.stock_status,saved.published]);}
+});
+test('live card requires conversation membership and correct store branch',async()=>{
+ const path='product-conversations/'+threadId+'/product';
+ assert.equal((await call('','GET',path)).status,401);
+ for(const cookie of [stranger,otherStore])assert.equal((await call(cookie,'GET',path)).status,404);
+ assert.equal((await call(workshop,'GET',path)).status,403);
+ assert.equal((await call(buyer,'GET',path+'?before=1')).status,422);
+ ok(await call(owner,'POST','workspaces/branch-context',{branchId:branch}));
+ try{assert.equal((await call(owner,'GET',path)).status,404);}
+ finally{ok(await call(owner,'POST','workspaces/branch-context',{branchId:'branch-demo-riyadh'}));}
+ const colleague=await actor('owner','demo-riyadh');
+ ok(await call(colleague,'POST','workspaces/branch-context',{branchId:'branch-demo-riyadh'}));ok(await call(colleague,'GET',path));
+ await pool.query('UPDATE organization_memberships SET enabled=false WHERE user_id=$1',[users.at(-1)]);
+ assert.equal((await call(colleague,'GET',path)).status,403);
+});

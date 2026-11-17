@@ -37,3 +37,21 @@
  .product-chat-thumbnail{flex-basis:52px;inline-size:52px;block-size:52px}
  .unified-messages .unified-inbox-row{padding:14px}
 }
+
+button.product-chat-attachment-link{width:100%;text-align:start;background:transparent;border:0;cursor:pointer}
+button.product-chat-attachment-link:hover{background:var(--white)}
+.conversation-product-modal{width:min(620px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}
+.conversation-product-modal .modal-head{align-items:start;flex-wrap:wrap;gap:12px}
+.conversation-product-heading{display:flex;align-items:center;gap:16px;margin-block:20px}
+.conversation-product-heading>div{min-width:0;overflow-wrap:anywhere}
+.conversation-product-heading h3{margin-block:6px;font-size:20px}
+.conversation-product-heading small,.conversation-product-facts dt,.conversation-product-facts small{color:var(--muted)}
+.conversation-product-facts{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-block:20px}
+.conversation-product-facts>div{min-width:0;overflow-wrap:anywhere}
+.conversation-product-facts dd{margin:6px 0 0;font-weight:600}
+.conversation-product-facts small{display:block;font-size:12px;margin-top:4px}
+.conversation-product-facts .available{color:var(--green)}
+.conversation-product-facts .empty{color:var(--danger)}
+@media(max-width:420px){.conversation-product-modal .modal-inner{padding:18px}.conversation-product-facts{gap:14px}.conversation-product-heading h3{font-size:18px}}
+
+.conversation-product-modal .text-button{display:inline-flex;align-items:center;gap:6px;min-height:44px}

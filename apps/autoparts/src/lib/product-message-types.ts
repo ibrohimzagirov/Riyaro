@@ -4,3 +4,6 @@ export type ProductSnapshot={offerId:string;name:Record<'ru'|'ar'|'en',string>;p
 export type ProductMessage={id:string;text:string;senderName:string;context:'buyer'|'seller';createdAt:string};
 export type ProductConversation={id:string;buyerName:string;snapshot:ProductSnapshot;createdAt:string;latest?:ProductMessage;unreadCount?:number};
 export type ProductThread={conversation:ProductConversation;messages:ProductMessage[];nextBefore:string|null};
+
+/** Current public offer, scoped to the original conversation's store and branch. */
+export type ConversationProduct=Omit<ProductSnapshot,'vehicle'|'fitment'|'quantity'> & {availableQuantity:number|null;salePackQuantity:number};
