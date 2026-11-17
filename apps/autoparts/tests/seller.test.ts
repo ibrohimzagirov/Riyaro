@@ -43,3 +43,17 @@ test('seller queue shows only a vehicle mask even when full VIN was explicitly s
  const dash=(await call(owner,'GET','seller/dashboard')).data as SellerDashboard;const row=dash.queue.find(q=>q.id===check.data.request.id)!;assert.deepEqual(row.vehicle,{nickname:'QA sedan',vinLast4:'0001'});assert.ok(!JSON.stringify(dash).includes(vin));
  const otherDash=(await call(other,'GET','seller/dashboard')).data as SellerDashboard;assert.ok(!otherDash.queue.some(q=>q.id===check.data.request.id));
 });
+
+test('store can cancel an agreed unfulfilled order, with identity and completed-order guards',async()=>{
+ const pending=await order();await agree(pending.id);
+ const cancel=(who:{cookie:string})=>call(who,'POST',`orders/${pending.id}/reject`,{expectedVersion:1,reason:'Customer and store agreed to cancel'});
+ assert.equal((await cancel(other)).status,404);assert.equal((await cancel(buyer)).status,403);
+ assert.equal((await call(owner,'GET',`orders/${pending.id}`)).data.order.canSellerCancel,true);
+ const cancelled=await cancel(owner);ok(cancelled);assert.equal(cancelled.data.order.status,'rejected');assert.equal(cancelled.data.order.canSellerCancel,false);
+ assert.equal((await cancel(owner)).status,409);
+ assert.equal((await call(owner,'POST',`seller/orders/${pending.id}/fulfillment`,{expectedVersion:0,status:'preparing'})).status,409);
+ const done=await order();await agree(done.id);
+ for(const [index,status] of ['preparing','ready','completed'].entries())ok(await call(owner,'POST',`seller/orders/${done.id}/fulfillment`,{expectedVersion:index,status}));
+ assert.equal((await call(owner,'GET',`orders/${done.id}`)).data.order.canSellerCancel,false);
+ assert.equal((await call(owner,'POST',`orders/${done.id}/reject`,{expectedVersion:1,reason:'Cannot undo completed collection'})).status,409);
+});

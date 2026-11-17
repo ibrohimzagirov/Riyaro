@@ -138,7 +138,8 @@ async function orderView(client: PoolClient, row: Record<string, unknown>) {
   const quotes = (await client.query('SELECT version,items,total_halalas,created_by_role,created_at FROM order_quotes WHERE order_id=$1 ORDER BY version', [row.id])).rows.map(q => ({ version: q.version as number, items: q.items as CartItem[], total: halalasToMoney(BigInt(q.total_halalas)), createdAt: q.created_at, createdByRole: q.created_by_role }));
   const history = (await client.query('SELECT id::text,action,actor_role AS "actorRole",version,reason,created_at AS "createdAt" FROM order_events WHERE order_id=$1 ORDER BY order_events.id', [row.id])).rows;
   const recipient = row.recipient_snapshot as { storeName: Texts; city: string };
-  return { workshopContext:row.workshop_context??null,buyerOrganizationId:row.buyer_organization_id??null,buyerBranchId:row.buyer_branch_id??null,id: row.id, buyerId: row.buyer_id, organizationId: row.organization_id, storeName: recipient.storeName, city: recipient.city, branchId:row.branch_id,branch:(row.recipient_snapshot as {branch?:PublicBranch}).branch??null, buyerName: row.buyer_name,
+  const completed=(await client.query("SELECT 1 FROM seller_fulfillments WHERE order_id=$1 AND status='completed'",[row.id])).rowCount!>0;
+  return { canSellerCancel:['submitted','awaiting_customer','confirmed'].includes(String(row.status))&&!completed,workshopContext:row.workshop_context??null,buyerOrganizationId:row.buyer_organization_id??null,buyerBranchId:row.buyer_branch_id??null,id: row.id, buyerId: row.buyer_id, organizationId: row.organization_id, storeName: recipient.storeName, city: recipient.city, branchId:row.branch_id,branch:(row.recipient_snapshot as {branch?:PublicBranch}).branch??null, buyerName: row.buyer_name,
     vehicle: row.vehicle_snapshot??null, contextMode: row.context_mode ?? (row.vehicle_snapshot ? 'vehicle' : 'legacy'), sourceRequestId: row.source_request_id ?? null, status: row.status, version: row.current_version, currency: 'SAR', fulfillment: 'pickup_to_agree', createdAt: row.created_at, updatedAt: row.updated_at,
     quote: quotes.find(q => q.version === row.current_version)!, quotes, history, demo: true, reserved: false, paid: false };
 }
@@ -343,7 +344,8 @@ export async function dispatchTrade(client: PoolClient, method: string, path: st
     if (!['owner', 'staff'].includes(user.role) || user.organizationId !== row.organization_id) throw new TradingError('FORBIDDEN', 403);
     const organization = (await client.query('SELECT restricted FROM organizations WHERE id=$1 FOR SHARE', [user.organizationId])).rows[0];
     if (!organization || organization.restricted) throw new TradingError('STORE_RESTRICTED', 403);
-    if (!['submitted', 'awaiting_customer'].includes(row.status)) throw new TradingError('ORDER_STATE_CONFLICT', 409);
+    if (!['submitted', 'awaiting_customer'].includes(row.status) && !(action==='reject'&&row.status==='confirmed')) throw new TradingError('ORDER_STATE_CONFLICT', 409);
+    if(action==='reject'&&(await client.query("SELECT 1 FROM seller_fulfillments WHERE order_id=$1 AND status='completed'",[row.id])).rowCount)throw new TradingError('ORDER_STATE_CONFLICT',409);
     if (action === 'quote') {
       onlyKeys(input, ['expectedVersion', 'items','fitmentConfirmed']);
       if((row.vehicle_snapshot || row.workshop_context?.vehicleId) && input.fitmentConfirmed!==true) throw new TradingError('QUOTE_FITMENT_ACK_REQUIRED',422);

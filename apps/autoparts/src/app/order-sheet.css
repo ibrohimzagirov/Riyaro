@@ -109,3 +109,8 @@ html .native-app .order-heading-actions{display:flex;align-items:center;gap:8px;
  html .native-app .order-pickup p+p{margin:0}
  html .native-app .order-pickup p:nth-child(3){flex-basis:100%}
 }
+
+/* The same three primary order actions remain visible in every open state. */
+html .native-app .order-controls .order-sheet-actions{display:flex;flex:1;flex-wrap:nowrap;width:100%;gap:10px}
+html .native-app .order-controls .order-sheet-actions>button{flex:1;min-width:0;min-height:44px;justify-content:center;text-decoration:none}
+@media(max-width:600px){html .native-app .order-controls .order-sheet-actions{gap:8px}html .native-app .order-controls .order-sheet-actions>button{padding:10px 6px;font-size:12px;line-height:1.35}html .native-app .order-controls .order-sheet-actions svg{display:none}}
