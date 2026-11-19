@@ -11,3 +11,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Изображения деталей — предпочтение пользователя от 19.11.2026
+
+По прямому указанию пользователя картинки деталей и подобные товарные иллюстрации создавать и редактировать через встроенный ImageGen. Не заменять их самодельными SVG, CSS-рисунками или схемами из кода. Это правило относится к иллюстрациям, а не к обычным иконкам интерфейса. Сохранять итоговые изображения в проекте, записывать промпты и проверять читаемость превью в обеих темах. Учебные изображения не выдавать за фотографии конкретного товара или точные заводские схемы по VIN. Если ImageGen недоступен, сообщить об этом, а не молча менять способ создания изображений.

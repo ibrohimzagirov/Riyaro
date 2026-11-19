@@ -18,7 +18,7 @@ test('seller header replaces metadata with a diagram while retaining order actio
  const item={lineId:'line',offerId:'demo',brand:'NurTech Demo',partNumber:'DEMO-PADS-001',name:{ru:'Колодки',en:'Pads',ar:'فحمات'},stockStatus:'in_stock',availableQuantity:14} as Order['quote']['items'][number];
  const html=render({...base,quote:{...base.quote,items:[item]}});
  const header=html.match(/<header[^]*?<\/header>/)?.[0]??'';
- assert.match(header,/Увеличить схему: Колодки/);assert.match(header,/Учебная схема/);assert.match(header,/diagram-selected/);
+ assert.match(header,/Увеличить схему: Колодки/);assert.match(header,/Учебная схема/);assert.match(header,/imagegen-v1\/brakes-400\.webp/);
  assert.doesNotMatch(header,/<time|DEMO-P-|<p>Заказ/);
  assert.match(html,/В наличии/);assert.match(html,/>14<\/b>/);assert.match(html,/Подтвердить заказ/);
 });

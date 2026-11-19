@@ -129,16 +129,15 @@ html .native-app .order-stock-dot{width:6px;height:6px;flex-shrink:0;border-radi
 /* Compact illustrative part diagrams replace only the seller's order title block. */
 html .native-app .order-header-diagrams{display:flex;flex-wrap:wrap;gap:12px;min-width:0;flex:1}
 html .native-app .order-diagram-preview{display:flex;flex-direction:column;width:200px;max-width:100%;padding:4px 8px;border:1px solid var(--line);border-radius:12px;background:var(--white);color:var(--muted);cursor:pointer;text-align:start}
-html .native-app .order-diagram-preview>svg{display:block;width:100%;height:78px}
+html .native-app .order-diagram-preview>.part-illustration{display:block;width:100%;height:78px}
 html .native-app .order-diagram-preview>span{display:flex;align-items:center;justify-content:space-between;width:100%;font-size:10px;line-height:1.4}
 
 html .native-app .order-diagram-preview:hover{border-color:var(--green)}
 html .native-app .order-diagram-missing{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;min-height:64px}
 .order-diagram-modal{width:min(720px,calc(100vw - 32px))}
-.order-diagram-modal .modal-inner>svg{display:block;width:100%;height:auto;color:var(--muted);margin-block:20px}
+.order-diagram-modal .modal-inner>.part-illustration{display:block;width:100%;height:auto;color:var(--muted);margin-block:20px}
 
 .order-diagram-modal .modal-inner>p{color:var(--muted);font-size:12px;line-height:1.5}
 @media(max-width:600px){html .native-app .order-sheet-heading:has(.order-header-diagrams){flex-direction:row;flex-wrap:wrap;align-items:center}html .native-app .order-header-diagrams{flex-basis:100%}}
 
-/* Stable material colours belong to the artwork, independent of the interface theme. */
-.part-illustration{--part-metal-light:#eef2f3;--part-metal-mid:#b3bfc5;--part-metal-dark:#677881;--part-graphite-light:#58636a;--part-graphite-dark:#252d33;--part-paper-light:#fff2c4;--part-paper-dark:#c69d52;--part-orange-light:#eea354;--part-orange-dark:#b5682d;--part-blue-light:#5688af;--part-blue-dark:#254e70;--part-ceramic:#f7f6ee;--part-red:#bb4c48;--part-shadow:color-mix(in srgb,var(--muted) 16%,transparent);--part-accent:var(--green);--part-accent-soft:var(--soft)}
+.part-illustration{object-fit:contain}

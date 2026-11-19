@@ -1,0 +1,15 @@
+{
+  "generator": "Built-in ImageGen",
+  "date": "2026-11-19",
+  "transparent_background": true,
+  "basePrompt": "Use case: product-mockup. Asset type: small product illustration in Ghiyaro automotive seller order UI, also viewed enlarged. Create a premium photorealistic 3D product cutout, physically convincing materials, soft studio lighting, crisp edges, natural colour, uncluttered composition. Single centered product group, landscape 3:2 canvas, ample 8 percent transparent padding, objects fill canvas and remain recognizable at 180px width. Genuinely transparent background, no background surface, no checkerboard. No text, numbers, labels, brand logos, arrows, diagram annotations, watermark, UI, or frame. Educational generic product, no claims of exact vehicle fitment. Subject: ",
+  "subjects": {
+    "brakes": "One silver automotive brake rotor behind two separate graphite friction brake pads in the foreground, realistic curved pads with backing plates and visible friction material, subtle mint edge accent on the backing plates, clear separation, no caliper.",
+    "filter": "One rectangular pleated automotive air/cabin filter, warm ivory paper accordion folds inside an orange rubber perimeter frame, three-quarter view clearly showing the pleats and shallow thickness.",
+    "oilFilter": "One cylindrical automotive cartridge oil filter, golden ivory pleated paper cylinder with dark graphite end caps and open central hole, three-quarter view. A muted dark housing cup placed separately behind it for context, filter is main focus.",
+    "battery": "One complete automotive starter battery, dark graphite plastic body, subdued blue side panel without text, red positive terminal cap and metal negative terminal, realistic carry handle, three-quarter view.",
+    "fluid": "One automotive fluid jug, restrained blue moulded plastic, dark screw cap and integrated handle, ivory blank label with a simple amber droplet symbol, no writing or numbers.",
+    "spark": "One complete spark plug with white ceramic ribbed insulator, silver threaded metal body, visible electrode tip, slight diagonal orientation, large clear recognizable silhouette.",
+    "suspension": "One automotive coilover shock absorber, graphite coil spring around a muted blue damper, silver piston rod and dark mounting eyes, slight diagonal orientation, realistic compact assembly."
+  }
+}
