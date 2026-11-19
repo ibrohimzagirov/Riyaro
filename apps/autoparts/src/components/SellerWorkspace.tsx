@@ -1,4 +1,5 @@
 'use client';
+import OrderPartThumbnail from './OrderPartThumbnail';
 import ConversationProduct from './ConversationProduct';
 import {privateDemoIdentity} from '@/lib/private-demo-copy';
 import {reservationLabel} from '@/lib/reservation-copy';
@@ -33,7 +34,23 @@ export default function SellerWorkspace({locale,user,onChooseAccount,onOpenOrder
  const openProduct=(event:React.MouseEvent<HTMLElement>,id:string)=>{if((event.target as HTMLElement).closest('details'))return;event.currentTarget.querySelector<HTMLButtonElement>('.inventory-product-open')?.focus({preventScroll:true});setProductId(id);};
  const stockSearch=searchStoreStock(offers,query,problemsOnly?'problems':availableOnly?'available':'all');const visibleOffers=stockSearch.matches;
 
- const queueCards=(items:SellerQueueItem[])=><div className="seller-queue">{items.length?items.map(row=><article className={"seller-work-card seller-clickable-card"+(((row.kind==='order'&&['submitted','awaiting_customer'].includes(row.status))||(row.kind==='selection'&&!row.linkedOrderId&&['submitted','need_info'].includes(row.status)))?" order-needs-response":"")} key={`${row.kind}:${row.id}`}><header><div><small>{row.kind==='order'?sheet.title:c('typeSelection')} · <bdi>{orderReference(row.id)}</bdi></small><h3>{row.query||privateDemoIdentity(row.buyerName,locale,row.id)}</h3></div><span className={`seller-status ${row.needsResponse?'attention':''}`}>{row.reservation?reservationLabel(row.reservation,locale):['cancelled','rejected'].includes(row.status)?sheet.cancelled:c(statusKey(row))}</span></header><p>{row.query&&<>{c('buyer')}: {privateDemoIdentity(row.buyerName,locale,row.id)} · </>}{formatDate(row.createdAt,locale)}</p><p className="seller-vehicle">{row.vehicle?<>{row.vehicle.nickname} · <bdi dir="ltr">•••• {row.vehicle.vinLast4}</bdi></>:c('noVehicle')}</p>{row.total&&<strong className="seller-amount"><bdi>{formatMoney(row.total,locale)}</bdi> SAR</strong>}{row.hasIssue&&<p className="seller-alert-text">{c('problem')}</p>}<button className="seller-card-open" aria-label={`${c('view')}: ${row.query||privateDemoIdentity(row.buyerName,locale,row.id)} · ${orderReference(row.id)}`} onClick={()=>row.linkedOrderId?onOpenOrder(row.linkedOrderId):row.kind==='order'?onOpenOrder(row.id):onOpenFitment(row.id)}><span className="sr-only">{c('view')}</span></button></article>):<div className="empty-state"><ClipboardList size={32}/><h3>{c('noWork')}</h3></div>}</div>;
+ const listCopy={ru:{more:'Ещё',positions:'поз.',quantity:'шт.',request:'Подбор детали'},en:{more:'More',positions:'items',quantity:'pcs',request:'Part request'},ar:{more:'إضافية',positions:'أصناف',quantity:'قطعة',request:'طلب قطعة'}}[locale];
+ const queueCards=(items:SellerQueueItem[])=><div className="seller-queue">{items.length?items.map(row=>{
+  const preview=row.preview;const category=preview?.category??'all';
+  const name=(preview?.name?.[locale]||preview?.name?.en||row.query||listCopy.request).replace(/^(Тестовый:|Тестовая:|Тестовое:|Test:|Demo:|تجريبي:)\s*/i,'');
+  const buyer=privateDemoIdentity(row.buyerName,locale,row.id).replace(/ · (демо|demo|تجريبي)$/,'');
+  return <article className={"seller-work-card seller-clickable-card order-list-card"+(((row.kind==='order'&&['submitted','awaiting_customer'].includes(row.status))||(row.kind==='selection'&&!row.linkedOrderId&&['submitted','need_info'].includes(row.status)))?" order-needs-response":"")} key={`${row.kind}:${row.id}`}>
+   <OrderPartThumbnail category={category} label={category==='oils'?{ru:'Масла и жидкости',en:'Oils and fluids',ar:'الزيوت والسوائل'}[locale]:t(category)}/>
+   <div className="order-list-content"><header><h3>{buyer}</h3><span className={`seller-status ${row.needsResponse?'attention':''}`}>{row.reservation?reservationLabel(row.reservation,locale):['cancelled','rejected'].includes(row.status)?sheet.cancelled:c(statusKey(row))}</span></header>
+    <p className="order-list-product">{name}{preview?.quantity!=null&&<> · {formatNumber(preview.quantity,locale)} {listCopy.quantity}</>}</p>
+    {Boolean(preview?.additionalItems)&&<small className="order-list-more">{listCopy.more} {formatNumber(preview!.additionalItems,locale)} {listCopy.positions}</small>}
+    <div className="order-list-meta">{row.vehicleLabel&&<span>{row.vehicleLabel}</span>}<time dateTime={row.createdAt}>{formatDate(row.createdAt,locale)}</time></div>
+    {row.hasIssue&&<p className="seller-alert-text">{c('problem')}</p>}
+   </div>
+   <button className="seller-card-open" aria-label={`${c('view')}: ${buyer} · ${name}`} onClick={()=>row.linkedOrderId?onOpenOrder(row.linkedOrderId):row.kind==='order'?onOpenOrder(row.id):onOpenFitment(row.id)}><span className="sr-only">{c('view')}</span></button>
+  </article>;
+ }):<div className="empty-state"><ClipboardList size={32}/><h3>{c('noWork')}</h3></div>}</div>;
+
  if(!allowed)return <section className="content-width"><div className="empty-state"><Store size={40}/><h1>{c('noAccess')}</h1><button className="primary-button" onClick={onChooseAccount}>{c('choose')}</button></div></section>;
  return <section className={`seller-shell ${tab==='work'?'seller-orders-list':''}`} dir={locale==='ar'?'rtl':'ltr'}>
  <div className="seller-main"><header className="seller-page-head"><div><h1>{tab==='inventory'?desk.inventory:tab==='work'?desk.orders:tab==='today'?desk.summary:tab==='issues'?desk.issues:tab==='store'?desk.profile:tab==='connections'?desk.connections:desk.metrics}</h1>{tab==='inventory'&&<p>{desk.inventoryHint}</p>}{data?.organization.restricted&&<span className="seller-status">{c('restricted')}</span>}</div><button className="secondary-button" disabled={loading} onClick={()=>void load()}><RefreshCw size={18}/>{c('refresh')}</button></header>

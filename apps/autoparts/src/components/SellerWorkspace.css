@@ -75,3 +75,11 @@ html .native-app .seller-clickable-card:has(.seller-card-open:focus-visible){out
 .inventory-product-open{display:block;max-width:100%;padding:0;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;font-weight:700;text-align:start;cursor:pointer;overflow-wrap:anywhere}
 .inventory-product-open:focus-visible{outline:2px solid var(--focus);outline-offset:4px}
 .inventory-product-row details{cursor:auto}
+
+html .native-app .seller-shell .seller-work-card.order-list-card{display:grid;grid-template-columns:88px minmax(0,1fr);gap:20px;align-items:center}
+.order-part-thumbnail{position:relative;display:grid;place-items:center;width:88px;height:88px;border-radius:var(--radius-control);background:var(--soft);color:var(--green);overflow:hidden}
+.order-part-thumbnail>span{display:grid;place-items:center}.order-part-thumbnail svg{width:54px;height:54px;stroke-width:1.8}
+.order-list-content{min-width:0}.order-list-card header{align-items:center;gap:12px;flex-wrap:wrap}.order-list-card h3{margin:0;font-size:17px}
+.seller-work-card .order-list-product{margin:6px 0;color:var(--ink);font-size:16px;font-weight:600;line-height:1.5}
+.order-list-more{color:var(--muted)}.order-list-meta{display:flex;flex-wrap:wrap;gap:6px 18px;margin-block-start:10px;color:var(--muted);font-size:13px;line-height:1.5}.order-list-meta span{overflow-wrap:anywhere}
+@media(max-width:600px){html .native-app .seller-shell .seller-work-card.order-list-card{grid-template-columns:60px minmax(0,1fr);gap:12px}.order-part-thumbnail{width:60px;height:60px}.order-part-thumbnail svg{width:42px;height:42px}.order-list-card h3{font-size:16px}.seller-work-card .order-list-product{font-size:14px}.order-list-card .seller-status{font-size:11px;padding:4px 8px}}
