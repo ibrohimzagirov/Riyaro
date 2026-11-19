@@ -15,3 +15,10 @@ test('vehicle caption uses model details without leaking the full VIN or part ni
  assert.equal(orderListVehicle(car),'Sedan A 2024');assert.equal(orderListVehicle(null),null);
  assert.equal(orderListVehicle({...car,details:{make:'Toyota',model:'Camry',year:2022}}),'Toyota Camry 2022');
 });
+
+test('preview keeps the first ordered part identity for its illustration',()=>{
+ const preview=orderListPreview([{partNumber:'DEMO-OIL-001',brand:'NurTech Demo'}],{partNumber:'DEMO-CABIN-001',brand:'Other'});
+ assert.equal(preview.partNumber,'DEMO-OIL-001');assert.equal(preview.brand,'NurTech Demo');
+ const legacy=orderListPreview([{}],{partNumber:'DEMO-CABIN-001',brand:'NurTech Demo'});
+ assert.equal(legacy.partNumber,'DEMO-CABIN-001');
+});

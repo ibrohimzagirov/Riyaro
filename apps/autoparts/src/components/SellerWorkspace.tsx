@@ -40,7 +40,7 @@ export default function SellerWorkspace({locale,user,onChooseAccount,onOpenOrder
   const name=(preview?.name?.[locale]||preview?.name?.en||row.query||listCopy.request).replace(/^(Тестовый:|Тестовая:|Тестовое:|Test:|Demo:|تجريبي:)\s*/i,'');
   const buyer=privateDemoIdentity(row.buyerName,locale,row.id).replace(/ · (демо|demo|تجريبي)$/,'');
   return <article className={"seller-work-card seller-clickable-card order-list-card"+(((row.kind==='order'&&['submitted','awaiting_customer'].includes(row.status))||(row.kind==='selection'&&!row.linkedOrderId&&['submitted','need_info'].includes(row.status)))?" order-needs-response":"")} key={`${row.kind}:${row.id}`}>
-   <OrderPartThumbnail category={category} label={category==='oils'?{ru:'Масла и жидкости',en:'Oils and fluids',ar:'الزيوت والسوائل'}[locale]:t(category)}/>
+   <OrderPartThumbnail partNumber={preview?.partNumber} brand={preview?.brand} category={category} label={category==='oils'?{ru:'Масла и жидкости',en:'Oils and fluids',ar:'الزيوت والسوائل'}[locale]:t(category)}/>
    <div className="order-list-content"><header><h3>{buyer}</h3><span className={`seller-status ${row.needsResponse?'attention':''}`}>{row.reservation?reservationLabel(row.reservation,locale):['cancelled','rejected'].includes(row.status)?sheet.cancelled:c(statusKey(row))}</span></header>
     <p className="order-list-product">{name}{preview?.quantity!=null&&<> · {formatNumber(preview.quantity,locale)} {listCopy.quantity}</>}</p>
     {Boolean(preview?.additionalItems)&&<small className="order-list-more">{listCopy.more} {formatNumber(preview!.additionalItems,locale)} {listCopy.positions}</small>}
