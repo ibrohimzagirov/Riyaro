@@ -1,30 +1,18 @@
 "use client";
+import {ProductCard} from './ProductCard';
 import ConversationProduct from './ConversationProduct';
-import {Package,ArrowUpRight,ArrowLeft,RefreshCw} from 'lucide-react';
+import {ArrowLeft,RefreshCw} from 'lucide-react';
 import {useCallback,useEffect,useRef,useState,type MutableRefObject} from 'react';
 import type {Locale} from '@/lib/i18n';
 import type {ProductSnapshot,ProductConversation,ProductThread,ProductMessage} from '@/lib/product-message-types';
 import {productMessageCopy,productMessageError} from '@/lib/product-message-copy';
-import {formatDate,formatMoney,formatNumber} from '@/lib/format';
+import {formatDate,formatNumber} from '@/lib/format';
 import {api,ApiError} from './client-api';
 import './product-messages.css';
 export type ProductDrafts=MutableRefObject<Record<string,{text:string;key:string}>>;
 export type ProductContactTarget={snapshot:ProductSnapshot;vehicleId:string|null;vehicleVersion:number|null;accountId:string};
 const errorCode=(e:unknown)=>e instanceof ApiError?e.code:'CONNECTION';
-export function ProductCard({snapshot:s,locale,onOpen}:{snapshot:ProductSnapshot;locale:Locale;onOpen?:()=>void}){
- const c=productMessageCopy(locale);
- const CardAction=onOpen?'button':'div';
- return <article className="product-chat-card product-chat-attachment">
-  <small>{c.snapshot}</small>
-  <CardAction className="product-chat-attachment-link" onClick={onOpen} aria-label={onOpen?c.details+": "+(s.name[locale]||s.name.en):undefined}>
-   <span className="product-chat-thumbnail">{s.photos?.[0]?<img src={s.photos[0]} alt="" width={64} height={64}/>:<Package size={28} aria-hidden="true"/>}</span>
-   <span className="product-chat-attachment-copy"><strong>{s.name[locale]||s.name.en}</strong><bdi>{s.brand} · {s.partNumber}</bdi><span>{s.price===null?c.askPrice:<bdi>{formatMoney(s.price,locale)} {s.currency}</bdi>}</span></span>
-   <ArrowUpRight size={18} aria-hidden="true" className="flip-rtl"/>
-  </CardAction>
-  <small>{s.storeName[locale]||s.storeName.en} · {s.branch?.name}</small>
-  <details><summary>{c.details}</summary><dl><div><dt>{c.quantity}</dt><dd>{formatNumber(s.quantity,locale)}</dd></div><div><dt>{c.car}</dt><dd>{s.vehicle?<>{s.vehicle.nickname} · <bdi>•••• {s.vehicle.vinLast4}</bdi></>:c.noCar}</dd></div></dl><small>{c.caution}</small></details>
- </article>;
-}
+
 function Composer({locale,draftId,drafts,send,onBusy}:{locale:Locale;draftId:string;drafts:ProductDrafts;send:(text:string,key:string)=>Promise<void>;onBusy?:(busy:boolean)=>void}){
  const c=productMessageCopy(locale),[text,setText]=useState(drafts.current[draftId]?.text??''),[busy,setBusy]=useState(false),[error,setError]=useState('');const live=useRef(true),sending=useRef(false);
  useEffect(()=>{live.current=true;return()=>{live.current=false;onBusy?.(false);};},[onBusy]);

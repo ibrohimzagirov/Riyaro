@@ -55,3 +55,6 @@ button.product-chat-attachment-link:hover{background:var(--white)}
 @media(max-width:420px){.conversation-product-modal .modal-inner{padding:18px}.conversation-product-facts{gap:14px}.conversation-product-heading h3{font-size:18px}}
 
 .conversation-product-modal .text-button{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+
+.order-chat-products{display:flex;flex-direction:column;gap:12px;margin-block-end:14px}
+.order-chat-products>.product-chat-attachment{background:var(--white)}

@@ -68,3 +68,28 @@ test('live card requires conversation membership and correct store branch',async
  await pool.query('UPDATE organization_memberships SET enabled=false WHERE user_id=$1',[users.at(-1)]);
  assert.equal((await call(colleague,'GET',path)).status,403);
 });
+
+test('order chat opens only products belonging to the authorized order and original branch',async()=>{
+ const id=randomUUID(),ownerId=users[0];
+ await pool.query("INSERT INTO trade_orders(id,buyer_id,organization_id,buyer_name,recipient_snapshot,branch_id,status) VALUES($1,$2,'demo-riyadh','Synthetic buyer',$3,'branch-demo-riyadh','submitted')",[id,ownerId,{storeName:{en:'Synthetic store',ru:'Тест',ar:'اختبار'},city:'Riyadh'}]);
+ try{
+  await pool.query("INSERT INTO order_quotes(order_id,version,items,total_halalas,created_by,created_by_role) VALUES($1,1,$2,4200,$3,'buyer')",[id,JSON.stringify([{offerId:'fixture-1'}]),ownerId]);
+  const path='orders/'+id+'/products/fixture-1';
+  const original=ok(await call(buyer,'GET',path)).product;
+  assert.equal(original.offerId,'fixture-1');assert.equal(original.branch.id,'branch-demo-riyadh');
+  assert.equal(typeof original.availableQuantity,'number');
+  assert.deepEqual(ok(await call(owner,'GET',path)).product,original);
+  assert.equal((await call(stranger,'GET',path)).status,404);
+  assert.equal((await call(otherStore,'GET',path)).status,403);
+  assert.equal((await call('','GET',path)).status,401);
+  assert.equal((await call(buyer,'GET','orders/'+id+'/products/fixture-2')).status,404);
+  assert.equal((await call(buyer,'GET',path+'?view=seller')).status,422);
+  ok(await call(owner,'POST','workspaces/branch-context',{branchId:branch}));
+  try{assert.equal((await call(owner,'GET',path)).status,404);}
+  finally{ok(await call(owner,'POST','workspaces/branch-context',{branchId:'branch-demo-riyadh'}));}
+  await pool.query("UPDATE offers SET published=false WHERE id='fixture-1'");
+  try{assert.equal(ok(await call(buyer,'GET',path)).product,null);}
+  finally{await pool.query("UPDATE offers SET published=true WHERE id='fixture-1'");}
+  assert.equal((await pool.query('SELECT status,current_version FROM trade_orders WHERE id=$1',[id])).rows[0].status,'submitted');
+ }finally{await pool.query('DELETE FROM trade_orders WHERE id=$1',[id]);}
+});

@@ -1,4 +1,9 @@
 'use client';
+import {ProductCard} from './ProductCard';
+import ConversationProduct from './ConversationProduct';
+import {orderProductCards} from '@/lib/order-product-card';
+import type {Order} from './TradingWorkspace';
+import './product-messages.css';
 import {privateDemoIdentity} from '@/lib/private-demo-copy';
 import {orderReference} from '@/lib/order-reference';
 
@@ -21,7 +26,7 @@ type Message = {id:string;orderId:string;text:string;demoText?:Localized;senderI
 type ThreadRow = {threadId:string;orderId:string;context:MessageContext;storeName:Localized;city:string;buyerName:string;orderStatus:string;latestMessage:Message;unreadCount:number};
 type InboxPage = {threads:ThreadRow[];nextCursor:string|null};
 type ThreadPage = {thread:null|{id:string;orderId:string;context:MessageContext};messages:Message[];nextBefore:string|null;nextAfter:string|null;latestMessageId:string|null;readUpTo:string|null};
-type OrderSummary = {contextMode?:'general'|'vehicle';vehicle:VehicleSnapshot|null;id:string;storeName:Localized;buyerName:string;status:string;city:string};
+type OrderSummary = Order;
 type Props = {initialContext?:MessageContext;locale:Locale;user:TradingUser|null;target:MessageTarget|null;onSelect:(target:MessageTarget|null)=>void;drafts:RefObject<MessageDraftStore>;onChooseAccount:()=>void;onOrders:(context:MessageContext)=>void;onBusy:(busy:boolean)=>void};
 const emptyDraft=():Draft=>({text:'',status:'editing'});
 const pageVisible=()=>document.visibilityState!=='hidden';
@@ -77,6 +82,7 @@ export function ConversationPanel({locale,user,target,drafts,onBack,onRead,onCha
   const draftKey=`${target.context}:${target.orderId}`;
   const [,rerender]=useState(0);
   const [messages,setMessages]=useState<Message[]>([]);
+  const [productId,setProductId]=useState<string|null>(null);
   const [order,setOrder]=useState<OrderSummary|null>(null);
   const [loading,setLoading]=useState(true);
   const [paging,setPaging]=useState(false);
@@ -142,12 +148,12 @@ export function ConversationPanel({locale,user,target,drafts,onBack,onRead,onCha
   },[refresh,readDraft,updateDraft,onBusy]);
   useEffect(()=>{if(shouldScroll.current&&scroll.current){scroll.current.scrollTop=scroll.current.scrollHeight;setNewBelow(false);}shouldScroll.current=false;},[messages]);
   useEffect(()=>{
-    const element=scroll.current;if(!element||!visible)return;
+    const element=scroll.current;if(!element||!visible||productId)return;
     observedIds.current.clear();
     const observer=new IntersectionObserver(entries=>{for(const entry of entries){const id=(entry.target as HTMLElement).dataset.messageId;if(!id)continue;if(entry.isIntersecting)observedIds.current.add(id);else observedIds.current.delete(id);}if(readTimer.current)clearTimeout(readTimer.current);readTimer.current=setTimeout(()=>void markVisible(),350);},{root:null,threshold:1});
     element.querySelectorAll<HTMLElement>('[data-message-id]').forEach(node=>{if(node.dataset.messageId&&loadedIds.has(node.dataset.messageId))observer.observe(node);});
     return()=>{observer.disconnect();observedIds.current.clear();if(readTimer.current)clearTimeout(readTimer.current);};
-  },[messages,loadedIds,visible,markVisible]);
+  },[messages,loadedIds,visible,markVisible,productId]);
   const older=async()=>{if(!nextBefore||paging)return;setPaging(true);setError('');const element=scroll.current;const oldHeight=element?.scrollHeight??0;const oldTop=element?.scrollTop??0;const controller=new AbortController();requests.current.add(controller);try{const page=await api<ThreadPage>(`${path}?context=${target.context}&limit=30&before=${encodeURIComponent(nextBefore)}`,'GET',undefined,{signal:controller.signal});if(!live.current||controller.signal.aborted)return;shouldScroll.current=false;setMessages(prior=>combineMessages(prior,page.messages));setLoadedIds(prior=>new Set([...prior,...page.messages.map(message=>message.id)]));setNextBefore(page.nextBefore);requestAnimationFrame(()=>{if(live.current&&element)element.scrollTop=oldTop+element.scrollHeight-oldHeight;});}catch(e){if(live.current&&!controller.signal.aborted)setError(e instanceof ApiError?e.code:'connectionError');}finally{requests.current.delete(controller);if(live.current)setPaging(false);}};
   const send=async(e:FormEvent)=>{
     e.preventDefault();const current=readDraft();if(current.status==='sending')return;
@@ -165,6 +171,7 @@ export function ConversationPanel({locale,user,target,drafts,onBack,onRead,onCha
     {order?.vehicle&&<details className="conversation-vehicle"><summary>{order.vehicle.nickname} · <bdi>…{order.vehicle.vinLast4}</bdi></summary><VehicleSnapshotCard vehicle={order.vehicle} contextMode={order.contextMode} locale={locale}/></details>}<div className="conversation-notice"><FileText size={14}/>{t('messagesNotTerms')}</div>
     {error&&<div className="error-box conversation-error" role="alert">{t(error)}<button onClick={()=>void refresh()}>{t('retry')}</button></div>}
     <div className="message-scroll" ref={scroll} tabIndex={0} aria-label={t('conversationHistory')} onScroll={()=>{if(atBottom())setNewBelow(false);}}>
+      {order&&<div className="order-chat-products">{orderProductCards(order).map((snapshot,index)=><ProductCard key={snapshot.offerId+":"+index} snapshot={snapshot} locale={locale} onOpen={()=>setProductId(snapshot.offerId)}/>)}</div>}
       {nextBefore&&<button className="older-messages" disabled={paging} onClick={()=>void older()}><ChevronDown size={15}/>{t(paging?'loadingMessages':'olderMessages')}</button>}
       {loading?<div className="loading-state"><span className="spinner"/>{t('loadingMessages')}</div>:!messages.length?<div className="conversation-empty"><span><MessageSquare size={28}/></span><h3>{t('firstMessage')}</h3><p>{t('firstMessageHint')}</p></div>:<div className="message-list">{messages.map(message=><div key={message.id} className={`message-bubble ${message.senderContext===target.context?'outgoing':'incoming'}`}><div className="message-sender"><span>{privateDemoIdentity(message.senderName,locale,target.orderId)}</span><small>{t(message.senderContext==='seller'?'fromStore':'fromBuyer')}</small></div><p dir="auto">{message.demoText?.[locale]??message.text}</p><time data-message-id={message.id} dateTime={message.createdAt}>{formatDate(message.createdAt,locale)}</time></div>)}</div>}
     </div>
@@ -174,5 +181,6 @@ export function ConversationPanel({locale,user,target,drafts,onBack,onRead,onCha
       {draft.status==='error'&&<div className="composer-error" role="alert"><span>{t(draft.error??'connectionError')}</span>{draft.uncertain&&<small>{t('sendUncertainHint')}</small>}</div>}
       <div className="composer-footer"><div><p id="draft-policy">{t('draftPolicy')}</p><span id="message-limit" className={[...draft.text].length>4000?'message-limit invalid':'message-limit'}>{formatNumber([...draft.text].length,locale)} / {formatNumber(4000,locale)}</span>{draft.status==='sending'&&<span className="message-save-state" role="status"><span className="spinner small"/>{t('savingMessage')}</span>}{draft.status==='saved'&&<span className="message-save-state" role="status"><Check size={13}/>{t('messageSaved')}</span>}</div><button className="primary-button" type="submit" disabled={draft.status==='sending'||loading||!order||!draft.text.trim()||[...draft.text].length>4000}><Send size={16}/>{t(draft.status==='sending'?'savingMessage':draft.attempt?'retrySameMessage':'sendMessage')}<RightArrow size={15}/></button></div>
     </form>
+    {productId&&<ConversationProduct id={target.orderId} productPath={"orders/"+encodeURIComponent(target.orderId)+"/products/"+encodeURIComponent(productId)} locale={locale} onClose={()=>setProductId(null)}/>}
   </article>;
 }

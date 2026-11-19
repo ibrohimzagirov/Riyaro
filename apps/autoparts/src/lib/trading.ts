@@ -1,3 +1,4 @@
+import {readConversationProduct} from './conversation-product';
 import {hasOrderVin} from './purchase-policy';
 import {availableStockSql,availableStockStatusSql} from './reservation-stock';
 import {allowedBranchIds} from './branches';
@@ -15,7 +16,7 @@ import { historyPage, historyTimestamp } from './history-pagination';
 
 type Texts = { ar: string; en: string; ru: string };
 export type CartItem = Partial<OfferPurchaseMetadata> & {
-  lineId: string; vehicle?: VehicleSnapshot; fitment?: FitmentResult; contextMode?: 'general' | 'vehicle'; comparisonIdentity?: ComparisonIdentity | null;
+  photos?:string[]; lineId: string; vehicle?: VehicleSnapshot; fitment?: FitmentResult; contextMode?: 'general' | 'vehicle'; comparisonIdentity?: ComparisonIdentity | null;
   quoteFitmentConfirmation?: {quoteVersion:number;authorId:string;authorName:string;checkedAt:string;price:string;vehicleId:string;vehicleVersion:number};
   branchId?:string;branch?:PublicBranch|null; offerId: string; organizationId: string; storeName: Texts; city: string;
   partNumber: string; brand: string; name: Texts; price: string; quantity: number;
@@ -64,7 +65,7 @@ async function bumpCart(client: PoolClient, userId: string) {
 }
 async function offer(client: PoolClient, id: string,allowClosing=false): Promise<Omit<CartItem, 'lineId' | 'vehicle' | 'fitment' | 'quoteFitmentConfirmation' | 'quantity' | 'availabilityAcknowledged'>> {
   const row = (await client.query(`SELECT f.id AS "offerId",f.organization_id AS "organizationId",o.name AS "storeName",b.city,f.branch_id AS "branchId",${publicBranchSql} AS branch,
-    f.part_number AS "partNumber",f.brand,f.name,f.category,f.price::text,${availableStockSql} AS "availableQuantity",${availableStockStatusSql} AS "stockStatus",
+    f.part_number AS "partNumber",f.brand,f.name,f.photos,f.category,f.price::text,${availableStockSql} AS "availableQuantity",${availableStockStatusSql} AS "stockStatus",
     f.checked_at AS "checkedAt",f.vat_included AS "vatIncluded",f.currency,${priceColumnsSql}
     FROM offers f JOIN organizations o ON o.id=f.organization_id JOIN organization_branches b ON b.id=f.branch_id AND b.organization_id=f.organization_id
     WHERE f.id=$1 AND f.is_fixture=true AND f.published=true AND o.restricted=false AND o.public_listing=true AND (b.status='active' OR ($2::boolean AND b.status='closing')) FOR SHARE OF f,o,b`, [id,allowClosing])).rows[0];
@@ -331,6 +332,13 @@ export async function dispatchTrade(client: PoolClient, method: string, path: st
     const orders = [];
     for (const id of ids) orders.push(await orderView(client, await getOrder(client, id, user, true)));
     return { orders, replayed: false };
+  }
+  if(method==='GET'&&path.length===4&&path[2]==='products'){
+    if(params.size)throw new TradingError('INVALID_INPUT',422);
+    const row=await getOrder(client,path[1],user);
+    const belongs=(await client.query(`SELECT 1 FROM order_quotes WHERE order_id=$1 AND EXISTS(SELECT 1 FROM jsonb_array_elements(items) item WHERE item->>'offerId'=$2)`,[row.id,path[3]])).rowCount;
+    if(!belongs)throw new TradingError('OFFER_UNAVAILABLE',404);
+    return {product:await readConversationProduct(client,path[3],row.organization_id,row.branch_id)};
   }
   if (path.length < 2 || path.length > 3) throw new TradingError('NOT_FOUND', 404);
   const row = await getOrder(client, path[1], user, true);

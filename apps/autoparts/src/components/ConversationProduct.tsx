@@ -11,11 +11,11 @@ const labels={
  en:{title:'Product from this conversation',back:'Back to conversation',live:'Current store offer',missing:'This product is no longer listed. The saved card and conversation remain available.',pack:'Units per pack',packPrice:'Pack price',branch:'Branch'},
  ar:{title:'المنتج في هذه المحادثة',back:'العودة إلى المحادثة',live:'عرض المتجر الحالي',missing:'لم يعد المنتج منشورًا. تبقى البطاقة المحفوظة والمحادثة متاحتين.',pack:'القطع في العبوة',packPrice:'سعر العبوة',branch:'الفرع'}
 };
-export default function ConversationProduct({id,locale,onClose}:{id:string;locale:Locale;onClose:()=>void}){
+export default function ConversationProduct({id,locale,onClose,productPath}:{id:string;locale:Locale;onClose:()=>void;productPath?:string}){
  const c=labels[locale],t=(key:string)=>translate(locale,key),dialog=useRef<HTMLDialogElement>(null);
  const [data,setData]=useState<{product:Product|null}|null>(null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
  useEffect(()=>{const element=dialog.current,trigger=document.activeElement;element?.showModal();return()=>{element?.close();if(trigger instanceof HTMLElement&&trigger.isConnected)trigger.focus({preventScroll:true});};},[]);
- useEffect(()=>{const request=new AbortController();setData(null);setError('');void api<{product:Product|null}>('product-conversations/'+encodeURIComponent(id)+'/product','GET',undefined,{signal:request.signal}).then(result=>{if(!request.signal.aborted)setData(result);}).catch(e=>{if(!request.signal.aborted)setError(productMessageError(locale,e instanceof ApiError?e.code:'CONNECTION'));});return()=>request.abort();},[id,locale,revision]);
+ useEffect(()=>{const request=new AbortController();setData(null);setError('');void api<{product:Product|null}>(productPath??('product-conversations/'+encodeURIComponent(id)+'/product'),'GET',undefined,{signal:request.signal}).then(result=>{if(!request.signal.aborted)setData(result);}).catch(e=>{if(!request.signal.aborted)setError(productMessageError(locale,e instanceof ApiError?e.code:'CONNECTION'));});return()=>request.abort();},[id,locale,revision,productPath]);
  const p=data?.product;
  return <dialog ref={dialog} className="modal conversation-product-modal" aria-label={c.title} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}><div className="modal-inner">
   <div className="modal-head"><h2>{c.title}</h2><button className="secondary-button" onClick={onClose}><ArrowLeft size={18} className="flip-rtl"/>{c.back}</button></div>

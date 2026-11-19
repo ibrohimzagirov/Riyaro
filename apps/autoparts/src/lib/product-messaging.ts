@@ -1,4 +1,4 @@
-import {availableStockSql,availableStockStatusSql} from './reservation-stock';
+import {readConversationProduct} from './conversation-product';
 import {createHash,randomUUID} from 'node:crypto';
 import type {PoolClient} from 'pg';
 import {pool} from './db';
@@ -90,11 +90,7 @@ export async function productMessagingRoute(request:Request,path:string[],deps:D
   }else if(request.method==='GET'&&path.length===3&&path[2]==='product'){
    if(params.size)fail('INVALID_INPUT');
    const row=await member(db,actor,path[1]);
-   const offer=(await db.query(`SELECT f.id AS "offerId",f.name,f.part_number AS "partNumber",f.brand,f.price::text,f.currency,f.vat_included AS "vatIncluded",
-    ${availableStockStatusSql} AS "stockStatus",${availableStockSql} AS "availableQuantity",f.sale_pack_quantity AS "salePackQuantity",f.checked_at AS "checkedAt",f.photos,o.name AS "storeName",${publicBranchSql} AS branch
-    FROM offers f JOIN organizations o ON o.id=f.organization_id JOIN organization_branches b ON b.id=f.branch_id AND b.organization_id=o.id
-    WHERE f.id=$1 AND f.organization_id=$2 AND f.branch_id=$3 AND f.published AND o.public_listing AND NOT o.restricted AND o.review_status='active' AND b.status='active'`,[row.offer_id,row.organization_id,row.branch_id])).rows[0];
-   result={product:offer?{...offer,checkedAt:new Date(offer.checkedAt).toISOString()}:null};
+   result={product:await readConversationProduct(db,row.offer_id,row.organization_id,row.branch_id)};
   }else if(request.method==='POST'&&path.length===3&&path[2]==='read'){
    const row=await member(db,actor,path[1]),input=await deps.body(request);keys(input,['messageId']);const id=cursor(input.messageId);
    if(!(await db.query('SELECT 1 FROM product_messages WHERE conversation_id=$1 AND id=$2',[row.id,id])).rowCount)fail('MESSAGE_NOT_FOUND',404);
