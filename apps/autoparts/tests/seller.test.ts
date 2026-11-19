@@ -58,3 +58,33 @@ test('store can cancel an agreed unfulfilled order, with identity and completed-
  assert.equal((await call(owner,'GET',`orders/${done.id}`)).data.order.canSellerCancel,false);
  assert.equal((await call(owner,'POST',`orders/${done.id}/reject`,{expectedVersion:1,reason:'Cannot undo completed collection'})).status,409);
 });
+
+test('inventory product card uses live stock and protects private items by organization, branch and permission',async()=>{
+ const path='seller/inventory/fixture-1';
+ const item=(await call(owner,'GET','seller/inventory')).data.offers.find((o:any)=>o.id==='fixture-1');
+ const result=await call(owner,'GET',path);ok(result);
+ assert.equal(result.data.product.offerId,item.id);assert.equal(result.data.product.availableQuantity,item.quantity);
+ assert.equal(result.data.product.price,item.price);assert.equal(result.data.product.branch.id,'branch-demo-riyadh');
+ assert.ok(Array.isArray(result.data.product.photos));assert.ok(result.data.product.salePackQuantity>0);
+ ok(await call(staff,'GET',path));assert.equal((await call(other,'GET',path)).status,404);
+ for(const who of [buyer,operator])assert.equal((await call(who,'GET',path)).status,403);
+ assert.equal((await call({cookie:''},'GET',path)).status,401);
+ assert.equal((await call(owner,'GET',path+'?branchId=branch-demo-jeddah')).status,422);
+ const original=(await pool.query("SELECT published FROM offers WHERE id='fixture-1'")).rows[0];
+ await pool.query("UPDATE offers SET published=false WHERE id='fixture-1'");
+ try{ok(await call(owner,'GET',path));assert.equal((await call(other,'GET',path)).status,404);}
+ finally{await pool.query("UPDATE offers SET published=$1 WHERE id='fixture-1'",[original.published]);}
+ const branchId=run+'-card-branch';
+ await pool.query("INSERT INTO organization_branches(id,organization_id,name,city) VALUES($1,'demo-riyadh','Synthetic other branch','Riyadh')",[branchId]);
+ try{
+  ok(await call(owner,'POST','workspaces/branch-context',{branchId}));
+  assert.equal((await call(owner,'GET',path)).status,404);
+ }finally{
+  ok(await call(owner,'POST','workspaces/branch-context',{branchId:'branch-demo-riyadh'}));
+  await pool.query('DELETE FROM organization_branches WHERE id=$1',[branchId]);
+ }
+ const permissions=(await pool.query('SELECT permissions FROM organization_memberships WHERE user_id=$1',[staff.id])).rows[0].permissions;
+ await pool.query("UPDATE organization_memberships SET permissions=array_remove(permissions,'seller.inventory') WHERE user_id=$1",[staff.id]);
+ try{assert.equal((await call(staff,'GET',path)).status,403);}
+ finally{await pool.query('UPDATE organization_memberships SET permissions=$1 WHERE user_id=$2',[permissions,staff.id]);}
+});

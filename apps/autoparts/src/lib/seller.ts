@@ -1,3 +1,4 @@
+import {publicBranchSql} from './public-branch';
 import {availableStockSql,availableStockStatusSql} from './reservation-stock';
 import {createHash,randomUUID} from 'node:crypto';
 import type {PoolClient} from 'pg';
@@ -53,6 +54,16 @@ async function dispatch(client:PoolClient,user:DemoUser,request:Request,path:str
  const params=new URL(request.url).searchParams;const method=request.method;
  if(path[1]==='dashboard'&&path.length===2&&method==='GET'){const days=Number(params.get('days')??30);if(![7,30,90].includes(days))throw new SellerError('INVALID_INPUT',422);return dashboard(client,user,days);}
  if(path[1]==='inventory'&&path.length===2&&method==='GET'){const org=await organization(client,user);return{offers:await inventory(client,org.id,await documentBranchIds(client,user,'seller.inventory'))};}
+ if(path[1]==='inventory'&&path.length===3&&method==='GET'){
+  if(params.size)throw new SellerError('INVALID_INPUT',422);
+  const org=await organization(client,user);const branchIds=await documentBranchIds(client,user,'seller.inventory');
+  const product=(await client.query(`SELECT f.id AS "offerId",f.name,f.part_number AS "partNumber",f.brand,f.price::text,f.currency,f.vat_included AS "vatIncluded",
+   ${availableStockStatusSql} AS "stockStatus",${availableStockSql} AS "availableQuantity",f.sale_pack_quantity AS "salePackQuantity",f.checked_at AS "checkedAt",f.photos,o.name AS "storeName",${publicBranchSql} AS branch
+   FROM offers f JOIN organizations o ON o.id=f.organization_id JOIN organization_branches b ON b.id=f.branch_id AND b.organization_id=o.id
+   WHERE f.id=$1 AND f.organization_id=$2 AND f.branch_id=ANY($3::text[])`,[path[2],org.id,branchIds])).rows[0];
+  if(!product)throw new SellerError('OFFER_UNAVAILABLE',404);
+  return{product:{...product,checkedAt:asDate(product.checkedAt)}};
+ }
  if(path[1]==='orders'&&path[3]==='fulfillment'&&path.length===4){
   const context=params.get('context')==='buyer'?'buyer':'seller';const row=await memberOrder(client,user,path[2],method==='GET'?context:'seller',method!=='GET');
   const before=await fulfillment(client,row.id);if(method==='GET')return{fulfillment:before};if(method!=='POST')throw new SellerError('NOT_FOUND',404);

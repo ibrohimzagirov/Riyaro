@@ -6,13 +6,19 @@ import type {ConversationProduct as Product} from '@/lib/product-message-types';
 import {formatDate,formatMoney,formatNumber} from '@/lib/format';
 import {productMessageCopy,productMessageError} from '@/lib/product-message-copy';
 import {api,ApiError} from './client-api';
+import './product-messages.css';
+const inventoryLabels={
+ ru:{title:'Карточка товара',back:'Вернуться на склад',live:'Актуальные данные склада',missing:'Позиция больше не доступна в выбранном филиале.'},
+ en:{title:'Product details',back:'Back to inventory',live:'Current inventory data',missing:'This item is no longer available in the selected branch.'},
+ ar:{title:'بطاقة المنتج',back:'العودة إلى المخزون',live:'بيانات المخزون الحالية',missing:'لم تعد هذه القطعة متاحة في الفرع المحدد.'}
+};
 const labels={
  ru:{title:'Товар из переписки',back:'Вернуться в переписку',live:'Актуальное предложение магазина',missing:'Товар больше не опубликован. Сохранённая карточка и переписка остаются доступны.',pack:'Штук в упаковке',packPrice:'Цена упаковки',branch:'Филиал'},
  en:{title:'Product from this conversation',back:'Back to conversation',live:'Current store offer',missing:'This product is no longer listed. The saved card and conversation remain available.',pack:'Units per pack',packPrice:'Pack price',branch:'Branch'},
  ar:{title:'المنتج في هذه المحادثة',back:'العودة إلى المحادثة',live:'عرض المتجر الحالي',missing:'لم يعد المنتج منشورًا. تبقى البطاقة المحفوظة والمحادثة متاحتين.',pack:'القطع في العبوة',packPrice:'سعر العبوة',branch:'الفرع'}
 };
-export default function ConversationProduct({id,locale,onClose,productPath}:{id:string;locale:Locale;onClose:()=>void;productPath?:string}){
- const c=labels[locale],t=(key:string)=>translate(locale,key),dialog=useRef<HTMLDialogElement>(null);
+export default function ConversationProduct({id,locale,onClose,productPath,context='conversation'}:{id:string;locale:Locale;onClose:()=>void;productPath?:string;context?:'conversation'|'inventory'}){
+ const c={...labels[locale],...(context==='inventory'?inventoryLabels[locale]:{})},t=(key:string)=>translate(locale,key),dialog=useRef<HTMLDialogElement>(null);
  const [data,setData]=useState<{product:Product|null}|null>(null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
  useEffect(()=>{const element=dialog.current,trigger=document.activeElement;element?.showModal();return()=>{element?.close();if(trigger instanceof HTMLElement&&trigger.isConnected)trigger.focus({preventScroll:true});};},[]);
  useEffect(()=>{const request=new AbortController();setData(null);setError('');void api<{product:Product|null}>(productPath??('product-conversations/'+encodeURIComponent(id)+'/product'),'GET',undefined,{signal:request.signal}).then(result=>{if(!request.signal.aborted)setData(result);}).catch(e=>{if(!request.signal.aborted)setError(productMessageError(locale,e instanceof ApiError?e.code:'CONNECTION'));});return()=>request.abort();},[id,locale,revision,productPath]);

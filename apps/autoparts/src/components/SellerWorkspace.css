@@ -68,3 +68,10 @@ html .native-app .seller-clickable-card:has(.seller-card-open:focus-visible){out
 /* A pending decision stays visible even after the order has been opened. */
 .seller-work-card.order-needs-response{--order-attention:#25d366;background:color-mix(in srgb,var(--order-attention) 12%,var(--white));border-color:var(--order-attention)}
 @media(forced-colors:active){.seller-work-card.order-needs-response{border:2px solid Highlight}}
+
+/* Keep the table semantics, with a keyboard-accessible product action in each row. */
+.inventory-product-row{cursor:pointer}
+.inventory-product-row:focus-within{outline:2px solid var(--focus);outline-offset:-2px}
+.inventory-product-open{display:block;max-width:100%;padding:0;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;font-weight:700;text-align:start;cursor:pointer;overflow-wrap:anywhere}
+.inventory-product-open:focus-visible{outline:2px solid var(--focus);outline-offset:4px}
+.inventory-product-row details{cursor:auto}
