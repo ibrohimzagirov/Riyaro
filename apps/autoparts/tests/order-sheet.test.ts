@@ -13,3 +13,19 @@ test('three consistent actions: waiting cannot confirm, confirmed can cancel but
  const agreed=render({...base,status:'confirmed',canSellerCancel:true});assert.match(agreed,/Заказ подтверждён/);assert.match(agreed,/Отменить заказ/);assert.match(agreed,/Начать переписку/);assert.doesNotMatch(agreed,/Начать подготовку|Заказ принят|Готов к выдаче/);
  const completed=render({...base,status:'confirmed',canSellerCancel:false});assert.match(completed,/<button class="secondary-button" disabled="">Отменить заказ/);
 });
+
+test('seller header replaces metadata with a diagram while retaining order actions',()=>{
+ const item={lineId:'line',offerId:'demo',brand:'NurTech Demo',partNumber:'DEMO-PADS-001',name:{ru:'Колодки',en:'Pads',ar:'فحمات'},stockStatus:'in_stock',availableQuantity:14} as Order['quote']['items'][number];
+ const html=render({...base,quote:{...base.quote,items:[item]}});
+ const header=html.match(/<header[^]*?<\/header>/)?.[0]??'';
+ assert.match(header,/Увеличить схему: Колодки/);assert.match(header,/Учебная схема/);assert.match(header,/diagram-selected/);
+ assert.doesNotMatch(header,/<time|DEMO-P-|<p>Заказ/);
+ assert.match(html,/В наличии/);assert.match(html,/>14<\/b>/);assert.match(html,/Подтвердить заказ/);
+});
+test('unmapped or real items never inherit the synthetic schematic',()=>{
+ for(const brand of ['Toyota','NurTech Demo']){
+  const item={lineId:'line',offerId:'real',brand,partNumber:brand==='Toyota'?'DEMO-PADS-001':'UNKNOWN',name:{ru:'Деталь',en:'Part',ar:'قطعة'},stockStatus:'in_stock',availableQuantity:1} as Order['quote']['items'][number];
+  const html=render({...base,quote:{...base.quote,items:[item]}});
+  assert.match(html,/Схема пока не подключена/);assert.doesNotMatch(html,/Увеличить схему/);
+ }
+});
