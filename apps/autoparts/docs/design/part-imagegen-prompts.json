@@ -11,5 +11,8 @@
     "fluid": "One automotive fluid jug, restrained blue moulded plastic, dark screw cap and integrated handle, ivory blank label with a simple amber droplet symbol, no writing or numbers.",
     "spark": "One complete spark plug with white ceramic ribbed insulator, silver threaded metal body, visible electrode tip, slight diagonal orientation, large clear recognizable silhouette.",
     "suspension": "One automotive coilover shock absorber, graphite coil spring around a muted blue damper, silver piston rod and dark mounting eyes, slight diagonal orientation, realistic compact assembly."
+  },
+  "additionalPrompts": {
+    "waterPump": "Use case: product-mockup. Asset type: compact automotive product illustration in Ghiyaro order list and enlarged order detail. Create a premium photorealistic 3D cutout of one generic automotive engine coolant water pump, cast silver aluminium housing with visible mounting bolt holes, short pipe outlet and recognizable dark metal impeller, three-quarter view. Physically convincing metal, soft studio light, crisp edges, natural colour. Centered product filling a landscape 3:2 canvas with 8 percent transparent padding. Genuinely transparent background, no ground surface or checkerboard. No text, numbers, labels, logos, arrows, watermark, UI or frame. Educational generic product, not exact vehicle fitment. Match clean realistic automotive catalogue cutouts."
   }
 }

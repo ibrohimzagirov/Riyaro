@@ -16,6 +16,7 @@ export function demoDiagramKind(item:Pick<CartItem,'brand'|'partNumber'>){
  if(part==='DEMO-BATTERY-001')return 'battery';
  if(/^DEMO-(OIL5W30|BRAKEFLUID)-001$/.test(part))return 'fluid';
  if(part==='DEMO-SPARK-001')return 'spark';
+ if(part==='DEMO-PUMP-001')return 'waterPump';
  if(part==='DEMO-SHOCK-001')return 'suspension';
  return null;
 }
