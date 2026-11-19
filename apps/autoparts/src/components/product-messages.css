@@ -58,3 +58,11 @@ button.product-chat-attachment-link:hover{background:var(--white)}
 
 .order-chat-products{display:flex;flex-direction:column;gap:12px;margin-block-end:14px}
 .order-chat-products>.product-chat-attachment{background:var(--white)}
+
+/* Storage uses the existing card, controls and colour tokens. */
+.product-storage{border-block-start:1px solid var(--line);padding-block:8px}
+.product-storage-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-block:12px}
+.product-storage-fields label{display:grid;gap:8px;min-width:0;color:var(--muted)}
+.product-storage-fields select{width:100%;min-width:0;min-height:44px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font:inherit}
+.product-storage-actions{display:flex;flex-wrap:wrap;gap:12px;margin-block:16px}
+@media(max-width:420px){.product-storage-fields{grid-template-columns:minmax(0,1fr)}}
