@@ -9,3 +9,7 @@
 @media(max-width:600px){.trade-review .review-confirmation{bottom:-20px;margin-inline:-20px;margin-bottom:-20px;padding:12px 20px}.review-grand-total{gap:8px}.review-grand-total>.trade-money{font-size:20px}.trade-review .review-confirmation button{flex:1;white-space:normal;line-height:1.5}.changed-offer>div{grid-column:auto}.quantity-editor{max-width:180px}}
 
 }
+
+.cart-vin-repair{display:grid;gap:10px;margin-block:12px;padding:12px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--soft)}
+.cart-vin-repair p{font-size:14px;line-height:1.5;color:var(--muted)}
+.cart-vin-repair button{justify-self:start;white-space:normal;text-align:start}
