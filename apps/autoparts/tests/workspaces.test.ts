@@ -1,9 +1,10 @@
+import {testDatabase, testHost} from './test-database';
 import assert from 'node:assert/strict';
 import {randomUUID,createHash} from 'node:crypto';
 import {before,after,test} from 'node:test';
 
 delete process.env.DATABASE_URL;
-Object.assign(process.env,{PGDATABASE:'nurtech_autoparts_workspaces_test',PGHOST:'/tmp',NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
+Object.assign(process.env,{PGDATABASE:testDatabase('nurtech_autoparts_workspaces_test'),PGHOST:testHost,NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
 let pool:import('pg').Pool;
 let handle:typeof import('../src/lib/server').handleRequest;
 const origin='http://localhost:3000',run='workspaces-'+randomUUID();
@@ -16,7 +17,7 @@ async function register(participant='workshop'):Promise<Actor>{const result=awai
 async function switchTo(actor:Actor,key:string){const result=await request('POST','workspaces/switch',{workspaceKey:key},actor.cookie);assert.equal(result.status,200,JSON.stringify(result.data));return result.data;}
 async function operator(){const result=await request('POST','session',{persona:'operator'});assert.equal(result.status,200);return takeCookie(result.response);}
 
-before(async()=>{const db=await import('../src/lib/db');pool=db.pool;handle=(await import('../src/lib/server')).handleRequest;await db.setupDatabase();assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name,'nurtech_autoparts_workspaces_test');await pool.query('DELETE FROM local_registration_limits');});
+before(async()=>{const db=await import('../src/lib/db');pool=db.pool;handle=(await import('../src/lib/server')).handleRequest;await db.setupDatabase();assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name,testDatabase('nurtech_autoparts_workspaces_test'));await pool.query('DELETE FROM local_registration_limits');});
 after(async()=>{if(!pool)return;try{const users=[...userIds],orgs=[...orgIds];await pool.query('DELETE FROM cart_items WHERE buyer_id=ANY($1::text[])',[users]);await pool.query('DELETE FROM carts WHERE buyer_id=ANY($1::text[])',[users]);await pool.query('DELETE FROM vehicle_contexts WHERE owner_id=ANY($1::text[])',[users]);await pool.query('DELETE FROM vehicles WHERE owner_id=ANY($1::text[])',[users]);await pool.query('DELETE FROM organization_events WHERE organization_id=ANY($1::text[])',[orgs]);await pool.query('DELETE FROM audit_events WHERE user_id=ANY($1::text[]) OR organization_id=ANY($2::text[])',[users,orgs]);await pool.query('DELETE FROM onboarding_requests WHERE user_id=ANY($1::text[])',[users]);await pool.query('DELETE FROM sessions WHERE user_id=ANY($1::text[]) OR token_hash=ANY($2::text[])',[users,[...sessionHashes]]);await pool.query('DELETE FROM store_drafts WHERE organization_id=ANY($1::text[])',[orgs]);await pool.query('DELETE FROM connectors WHERE organization_id=ANY($1::text[])',[orgs]);await pool.query('DELETE FROM organizations WHERE id=ANY($1::text[])',[orgs]);await pool.query('DELETE FROM demo_users WHERE id=ANY($1::text[])',[users]);await pool.query('DELETE FROM local_registration_limits');}finally{await pool.end();}});
 
 test('three initial paths persist unverified contacts and never require VIN',async()=>{

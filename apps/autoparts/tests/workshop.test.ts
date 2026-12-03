@@ -1,10 +1,11 @@
+import {testDatabase, testHost} from './test-database';
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { before, after, test } from "node:test";
 delete process.env.DATABASE_URL;
 Object.assign(process.env, {
-  PGDATABASE: "nurtech_autoparts_workshop_cabinet_test",
-  PGHOST: "/tmp",
+  PGDATABASE: testDatabase('nurtech_autoparts_workshop_cabinet_test'),
+  PGHOST: testHost,
   NODE_ENV: "test",
   NURTECH_LOCAL_DEMO: "true",
 });
@@ -110,7 +111,7 @@ before(async () => {
   await db.setupDatabase();
   assert.equal(
     (await pool.query("select current_database() db")).rows[0].db,
-    "nurtech_autoparts_workshop_cabinet_test",
+    testDatabase('nurtech_autoparts_workshop_cabinet_test'),
   );
   await pool.query("DELETE FROM local_registration_limits");
   a = await register();

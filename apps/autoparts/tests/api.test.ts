@@ -1,3 +1,4 @@
+import {testDatabase, testHost} from './test-database';
 import assert from 'node:assert/strict';
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -5,7 +6,7 @@ import type { ConnectorRecord } from '../src/lib/connector';
 
 // Never inherit a developer's DATABASE_URL or point this suite at working data.
 delete process.env.DATABASE_URL;
-Object.assign(process.env, { PGDATABASE: 'nurtech_autoparts_test', PGHOST: '/tmp', NODE_ENV: 'test', NURTECH_LOCAL_DEMO: 'true' });
+Object.assign(process.env, { PGDATABASE: testDatabase('nurtech_autoparts_test'), PGHOST: testHost, NODE_ENV: 'test', NURTECH_LOCAL_DEMO: 'true' });
 let pool: import('pg').Pool;
 let handleRequest: typeof import('../src/lib/server').handleRequest;
 let sampleRecords: typeof import('../src/lib/connector').sampleRecords;
@@ -67,7 +68,7 @@ before(async () => {
   sampleRecords = (await import('../src/lib/connector')).sampleRecords;
   await db.setupDatabase();
   const actual = await pool.query('SELECT current_database() AS name');
-  assert.equal(actual.rows[0].name, 'nurtech_autoparts_test');
+  assert.equal(actual.rows[0].name, testDatabase('nurtech_autoparts_test'));
   owner = await login('owner');
   staff = await login('staff');
   buyer = await login('buyer');
@@ -482,7 +483,7 @@ test('personal orders, store queues and another buyer are isolated', async () =>
 test('seller can propose a new immutable quote; only the exact current version can be accepted', async () => {
   const person = await tradingActor();
   // Cross a decimal ID boundary to catch lexical event sorting (9,10,11 versus 10,11,9).
-  assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name, 'nurtech_autoparts_test');
+  assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name, testDatabase('nurtech_autoparts_test'));
   const sequence = BigInt((await pool.query('SELECT last_value::text FROM order_events_id_seq')).rows[0].last_value);
   // Pick an unused small boundary and restore the high-water mark afterward. Multiplying
   // a persistent sequence by ten on every test run eventually overflows PostgreSQL bigint.

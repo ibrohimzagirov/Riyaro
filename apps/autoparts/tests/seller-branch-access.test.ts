@@ -1,9 +1,10 @@
+import {testDatabase, testHost} from './test-database';
 import assert from 'node:assert/strict';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {before,after,test} from 'node:test';
 
 delete process.env.DATABASE_URL;
-Object.assign(process.env,{PGDATABASE:'nurtech_autoparts_seller_branch_test',PGHOST:'/tmp',NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
+Object.assign(process.env,{PGDATABASE:testDatabase('nurtech_autoparts_seller_branch_test'),PGHOST:testHost,NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
 let pool:import('pg').Pool,handle:typeof import('../src/lib/server').handleRequest;
 const org='demo-riyadh',primary='branch-demo-riyadh',secondary='branch-'+randomUUID(),third='branch-'+randomUUID(),secondaryOffer='branch-offer-'+randomUUID();
 const origin='http://localhost:3000',users:string[]=[],orders:string[]=[],picks:string[]=[],issues:string[]=[],previews:string[]=[],sourceEvents:string[]=[],externalOffers:string[]=[];
@@ -38,7 +39,7 @@ async function document(branch:string){
  ok(await call(buyer,'POST',`orders/${id}/messages`,{context:'buyer',text:'Synthetic message for the assigned branch',idempotencyKey:randomUUID()}));
 }
 before(async()=>{
- const db=await import('../src/lib/db');pool=db.pool;await db.setupDatabase();assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name,'nurtech_autoparts_seller_branch_test');databaseReady=true;handle=(await import('../src/lib/server')).handleRequest;
+ const db=await import('../src/lib/db');pool=db.pool;await db.setupDatabase();assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name,testDatabase('nurtech_autoparts_seller_branch_test'));databaseReady=true;handle=(await import('../src/lib/server')).handleRequest;
  for(const [id,name] of [[secondary,'Synthetic second branch'],[third,'Synthetic third branch']])await pool.query("INSERT INTO organization_branches(id,organization_id,name,city) VALUES($1,$2,$3,'Jeddah')",[id,org,name]);
  await pool.query("INSERT INTO offers SELECT (jsonb_populate_record(NULL::offers,to_jsonb(f)||jsonb_build_object('id',$1::text,'external_offer_id',$1::text,'branch_id',$2::text))).* FROM offers f WHERE id='fixture-1'",[secondaryOffer,secondary]);
  owner=await actor('owner');staffA=await actor('staff');staffB=await actor('staff',secondary);buyer=await actor('buyer');await document(primary);await document(secondary);

@@ -1,15 +1,16 @@
+import {testDatabase, testHost} from './test-database';
 import assert from 'node:assert/strict';
 import {before,after,test} from 'node:test';
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
 delete process.env.DATABASE_URL;
-Object.assign(process.env,{PGDATABASE:'nurtech_autoparts_product_record_test',PGHOST:'/tmp',NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
+Object.assign(process.env,{PGDATABASE:testDatabase('nurtech_autoparts_product_record_test'),PGHOST:testHost,NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
 let pool:import('pg').Pool,handle:typeof import('../src/lib/server').handleRequest;
 const org='demo-riyadh',branch='branch-demo-riyadh',offerId='record-'+randomUUID(),warehouseId='warehouse-'+randomUUID(),otherWarehouse='warehouse-'+randomUUID(),locationId=randomUUID(),otherLocation=randomUUID();
 const actors:string[]=[];let owner='',staff='',foreign='',buyer='';
 async function call(cookie:string,method:string,path:string,body?:unknown){const headers=new Headers({host:'localhost:3000',origin:'http://localhost:3000',cookie});if(body!==undefined)headers.set('content-type','application/json');const response=await handle(new Request('http://localhost:3000/api/'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)}),path.split('/'));return{status:response.status,data:await response.json()};}
 function ok(r:{status:number;data:any}){assert.equal(r.status,200,JSON.stringify(r.data));return r.data;}
 async function actor(role:string,organization:string|null,permissions:string[]){const id=randomUUID(),raw=randomBytes(32).toString('hex'),hash=createHash('sha256').update(raw).digest('hex');actors.push(id);await pool.query('INSERT INTO demo_users(id,name,role,organization_id) VALUES($1,$2,$3,$4)',[id,'Synthetic product record tester',role,organization]);if(organization)await pool.query("INSERT INTO organization_memberships(id,user_id,organization_id,activity,role,permissions,legacy_bound) VALUES($1,$1,$2,'store',$3,$4,true)",[id,organization,role,permissions]);await pool.query("INSERT INTO sessions(token_hash,user_id,workspace_key,expires_at) VALUES($1,$2,$3,now()+interval '1 hour')",[hash,id,organization?id:'personal']);if(organization)await pool.query('INSERT INTO session_branch_contexts(session_hash,workspace_key,organization_id,branch_id) VALUES($1,$2,$3,$4)',[hash,id,organization,'branch-'+organization]);return'nurtech_local_session='+raw;}
-before(async()=>{const db=await import('../src/lib/db');pool=db.pool;assert.equal(db.connectionOptions.database,'nurtech_autoparts_product_record_test');await db.setupDatabase();handle=(await import('../src/lib/server')).handleRequest;
+before(async()=>{const db=await import('../src/lib/db');pool=db.pool;assert.equal(db.connectionOptions.database,testDatabase('nurtech_autoparts_product_record_test'));await db.setupDatabase();handle=(await import('../src/lib/server')).handleRequest;
  await pool.query("INSERT INTO offers SELECT (jsonb_populate_record(NULL::offers,to_jsonb(f)||jsonb_build_object('id',$1::text,'external_offer_id',$1::text,'is_fixture',false,'item_condition','used','sale_unit','set','sale_pack_quantity',2))).* FROM offers f WHERE id='fixture-1'",[offerId]);
  for(const id of [warehouseId,otherWarehouse]){await pool.query("INSERT INTO organization_warehouses(id,organization_id,name) VALUES($1,$2,'Synthetic internal warehouse')",[id,org]);await pool.query('INSERT INTO branch_warehouse_links(organization_id,branch_id,warehouse_id) VALUES($1,$2,$3)',[org,branch,id]);}
  await pool.query("INSERT INTO warehouse_locations(id,organization_id,warehouse_id,name) VALUES($1,$2,$3,'A-01'),($4,$2,$5,'B-02')",[locationId,org,warehouseId,otherLocation,otherWarehouse]);

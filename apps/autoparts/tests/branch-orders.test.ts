@@ -1,10 +1,11 @@
+import {testDatabase, testHost} from './test-database';
 import {vinFixture,confirmFixture} from './vin-fixture';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {before,after,test} from 'node:test';
 delete process.env.DATABASE_URL;
-const database='nurtech_autoparts_branch_orders_test';
-Object.assign(process.env,{PGDATABASE:database,PGHOST:'/tmp',NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
+const database=testDatabase('nurtech_autoparts_branch_orders_test');
+Object.assign(process.env,{PGDATABASE:database,PGHOST:testHost,NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
 let pool:import('pg').Pool,api:typeof import('../src/lib/server').handleRequest;
 let buyer='',owner='',branch='',orderId='',oldBranch:Record<string,unknown>;
 const origin='http://localhost:3000';

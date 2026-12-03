@@ -1,9 +1,10 @@
+import {testDatabase, testHost} from './test-database';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 delete process.env.DATABASE_URL;
 delete process.env.NURTECH_DEMO_DATASET;
 delete process.env.NURTECH_PREVIEW_MODE;
-Object.assign(process.env,{PGDATABASE:'nurtech_autoparts_workshop_entry_test',PGHOST:'/tmp',NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
+Object.assign(process.env,{PGDATABASE:testDatabase('nurtech_autoparts_workshop_entry_test'),PGHOST:testHost,NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
 test('one-click workshop works without the optional marketplace dataset and stays unavailable in production',async()=>{
  const db=await import('../src/lib/db');
  try{

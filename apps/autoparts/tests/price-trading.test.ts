@@ -1,10 +1,11 @@
+import {testDatabase, testHost} from './test-database';
 import {vinFixture,confirmFixture} from './vin-fixture';
 import assert from 'node:assert/strict';
 import {after,before,test} from 'node:test';
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import type {CartItem} from '../src/lib/trading';
 delete process.env.DATABASE_URL;
-Object.assign(process.env,{PGDATABASE:'nurtech_autoparts_price_trade_test',PGHOST:'/tmp',NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
+Object.assign(process.env,{PGDATABASE:testDatabase('nurtech_autoparts_price_trade_test'),PGHOST:testHost,NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
 let pool:import('pg').Pool;let api:typeof import('../src/lib/server').handleRequest;
 const run='price-trade-'+randomUUID();type Actor={id:string;cookie:string};const actors:Actor[]=[];const offers:string[]=[];let seller:Actor;
 async function actor(owner=false){const id=run+'-'+actors.length,token=randomBytes(32).toString('hex'),membership=owner?'membership-'+id:null;
@@ -17,7 +18,7 @@ async function cart(who:Actor){const result=await call(who,'GET','cart');ok(resu
 async function insert(price:string|null='90.00',pack=2,minimum=1){const id=run+'-offer-'+offers.length;offers.push(id);await pool.query(`INSERT INTO offers(id,organization_id,connector_id,warehouse_id,external_offer_id,part_number,brand,name,category,price,vat_included,quantity,stock_status,source_updated_at,checked_at,is_fixture,published,sale_pack_quantity,minimum_sale_packs,part_kind,item_condition,sale_unit,offer_variant) VALUES($1,'demo-riyadh','connector-demo-riyadh','main',$1,'QA-PACK','QA',$2,'filters',$3,true,99,'in_stock',now(),now(),true,true,$4,$5,'analog','new','piece','qa')`,[id,{en:'QA pack',ru:'Учебная упаковка',ar:'عبوة تجريبية'},price,pack,minimum]);return id;}
 async function add(who:Actor,offerId:string,amount=1,extra:Record<string,unknown>={}){if(offerId!=='fixture-1'&&(await pool.query('SELECT price FROM offers WHERE id=$1',[offerId])).rows[0]?.price>0)await confirmFixture((m,p,b)=>call(who,m,p,b),(m,p,b)=>call(seller,m,p,b),offerId);return call(who,'POST','cart/items',{...await vinFixture((m,p,b)=>call(who,m,p,b)),expectedVersion:(await cart(who)).version,offerId,quantity:amount,...extra});}
 async function checkout(who:Actor){return call(who,'POST','orders',{cartVersion:(await cart(who)).version,idempotencyKey:randomUUID()});}
-before(async()=>{const db=await import('../src/lib/db');pool=db.pool;await db.setupDatabase();assert.equal((await pool.query('SELECT current_database() name')).rows[0].name,'nurtech_autoparts_price_trade_test');api=(await import('../src/lib/server')).handleRequest;seller=await actor(true);});
+before(async()=>{const db=await import('../src/lib/db');pool=db.pool;await db.setupDatabase();assert.equal((await pool.query('SELECT current_database() name')).rows[0].name,testDatabase('nurtech_autoparts_price_trade_test'));api=(await import('../src/lib/server')).handleRequest;seller=await actor(true);});
 after(async()=>{if(!pool)return;try{const ids=actors.map(a=>a.id);for(const [table,column] of [['checkout_requests','buyer_id'],['trade_orders','buyer_id'],['carts','buyer_id'],['fitment_requests','buyer_id'],['vehicle_contexts','owner_id'],['vehicles','owner_id'],['sessions','user_id'],['organization_memberships','user_id'],['demo_users','id']])await pool.query(`DELETE FROM ${table} WHERE ${column}=ANY($1::text[])`,[ids]);await pool.query('DELETE FROM offers WHERE id=ANY($1::text[])',[offers]);}finally{await pool.end();}});
 
 test('search purchase volume reaches cart and immutable order with the same exact pack total',async()=>{

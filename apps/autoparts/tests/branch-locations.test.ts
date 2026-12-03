@@ -1,9 +1,10 @@
+import {testDatabase, testHost} from './test-database';
 import assert from 'node:assert/strict';
 import {randomUUID,createHash} from 'node:crypto';
 import {before,after,test} from 'node:test';
 delete process.env.DATABASE_URL;
-const database='nurtech_autoparts_locations_test';
-Object.assign(process.env,{PGDATABASE:database,PGHOST:'/tmp',NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
+const database=testDatabase('nurtech_autoparts_locations_test');
+Object.assign(process.env,{PGDATABASE:database,PGHOST:testHost,NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
 let pool:import('pg').Pool,ws:typeof import('../src/lib/workspaces'),publicStore:typeof import('../src/lib/public-store');
 const users:string[]=[],orgs:string[]=[],orders:string[]=[];
 type Actor={id:string;hash:string;workspace:string;org:string|null;contact:string;branch:string|null};

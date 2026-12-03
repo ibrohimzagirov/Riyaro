@@ -1,12 +1,13 @@
+import {testDatabase, testHost} from './test-database';
 import assert from 'node:assert/strict';
 import {before,after,test} from 'node:test';
 import {randomUUID} from 'node:crypto';
 delete process.env.DATABASE_URL;
-Object.assign(process.env,{PGDATABASE:'nurtech_autoparts_marketplace_release_test',PGHOST:'/tmp',NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true',NURTECH_DEMO_DATASET:'marketplace-v1'});
+Object.assign(process.env,{PGDATABASE:testDatabase('nurtech_autoparts_marketplace_release_test'),PGHOST:testHost,NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true',NURTECH_DEMO_DATASET:'marketplace-v1'});
 let pool:import('pg').Pool,api:typeof import('../src/lib/server').handleRequest;
 async function call(cookie:string,method:string,path:string,body?:unknown){const r=await api(new Request('http://localhost:3000/api/'+path,{method,headers:{host:'localhost:3000',origin:'http://localhost:3000',cookie,...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined}),path.split('?')[0].split('/'));return{status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]??cookie};}
 function ok(r:{status:number;data:unknown}){assert.equal(r.status,200,JSON.stringify(r.data));}
-before(async()=>{const db=await import('../src/lib/db');pool=db.pool;assert.equal(db.connectionOptions.database,'nurtech_autoparts_marketplace_release_test');await db.setupDatabase();api=(await import('../src/lib/server')).handleRequest;});
+before(async()=>{const db=await import('../src/lib/db');pool=db.pool;assert.equal(db.connectionOptions.database,testDatabase('nurtech_autoparts_marketplace_release_test'));await db.setupDatabase();api=(await import('../src/lib/server')).handleRequest;});
 after(async()=>{await pool?.end();});
 test('complete synthetic dataset has stock, accounts, branches, histories, photos and missing-data cases',async()=>{
  for(const [table,expected] of [['organizations',100],['offers',2400],['organization_branches',200],['trade_orders',800],['fitment_requests',400],['workshop_jobs',700]] as const){assert.equal((await pool.query(`SELECT count(*)::int AS n FROM ${table} WHERE id LIKE 'market-demo-%'`)).rows[0].n,expected,table);}

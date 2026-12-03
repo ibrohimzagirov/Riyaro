@@ -1,3 +1,4 @@
+import {testDatabase, testHost} from './test-database';
 import {vinFixture} from './vin-fixture';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -7,7 +8,7 @@ import type { Vehicle } from '../src/lib/vehicle-types';
 import type { CartItem } from '../src/lib/trading';
 
 delete process.env.DATABASE_URL;
-Object.assign(process.env, { PGDATABASE: 'nurtech_autoparts_vehicle_trading_test', PGHOST: '/tmp', NODE_ENV: 'test', NURTECH_LOCAL_DEMO: 'true' });
+Object.assign(process.env, { PGDATABASE: testDatabase('nurtech_autoparts_vehicle_trading_test'), PGHOST: testHost, NODE_ENV: 'test', NURTECH_LOCAL_DEMO: 'true' });
 let pool: import('pg').Pool;
 let api: typeof import('../src/lib/server').handleRequest;
 const run = `vin-trade-${randomUUID()}`;
@@ -48,7 +49,7 @@ async function approve(who: { cookie: string }, car: Vehicle, offerId = 'fixture
 }
 before(async () => {
   const db = await import('../src/lib/db'); pool = db.pool; await db.setupDatabase();
-  assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name, 'nurtech_autoparts_vehicle_trading_test');
+  assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name, testDatabase('nurtech_autoparts_vehicle_trading_test'));
   api = (await import('../src/lib/server')).handleRequest;
   seller = await actor('owner', 'demo-riyadh'); wrongSeller = await actor('staff', 'demo-jeddah');
 });

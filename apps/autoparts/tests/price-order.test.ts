@@ -1,3 +1,4 @@
+import {testDatabase, testHost} from './test-database';
 import assert from 'node:assert/strict';
 import {after,before,test} from 'node:test';
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
@@ -5,7 +6,7 @@ import {exactSarHalalas,purchasingTerms,pricePage,searchQuantity} from '../src/l
 import {offerComparison,hasUnchangedFixtureIdentity} from '../src/lib/offer-purchase';
 
 delete process.env.DATABASE_URL;
-Object.assign(process.env,{PGDATABASE:'nurtech_autoparts_price_order_test',PGHOST:'/tmp',NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
+Object.assign(process.env,{PGDATABASE:testDatabase('nurtech_autoparts_price_order_test'),PGHOST:testHost,NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
 let pool:import('pg').Pool;let api:typeof import('../src/lib/server').handleRequest;
 const run='price-'+randomUUID(),userId=run+'-buyer';let cookie='';const ids:string[]=[];
 async function search(body:Record<string,unknown>={},authenticated=false){
@@ -23,7 +24,7 @@ async function insert(rows:Row[],group:string){
 }
 const shortIds=(rows:{id:string}[])=>rows.map(r=>r.id.replace(run+'-',''));
 before(async()=>{const db=await import('../src/lib/db');pool=db.pool;await db.setupDatabase();api=(await import('../src/lib/server')).handleRequest;
- assert.equal((await pool.query('SELECT current_database() name')).rows[0].name,'nurtech_autoparts_price_order_test');
+ assert.equal((await pool.query('SELECT current_database() name')).rows[0].name,testDatabase('nurtech_autoparts_price_order_test'));
  await pool.query("INSERT INTO demo_users(id,name,role) VALUES($1,'Price QA','buyer')",[userId]);
  const token=randomBytes(32).toString('hex');cookie='nurtech_local_session='+token;
  await pool.query("INSERT INTO sessions(token_hash,user_id,expires_at,workspace_key) VALUES($1,$2,now()+interval '1 hour','personal')",[createHash('sha256').update(token).digest('hex'),userId]);

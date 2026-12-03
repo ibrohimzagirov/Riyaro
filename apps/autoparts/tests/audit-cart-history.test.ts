@@ -1,3 +1,4 @@
+import {testDatabase, testHost} from './test-database';
 import {vinFixture,confirmFixture} from './vin-fixture';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -6,8 +7,8 @@ import type { CartItem } from '../src/lib/trading';
 
 // Never inherit a developer/production connection, and assert the dedicated database before writes.
 delete process.env.DATABASE_URL;
-const database = 'nurtech_autoparts_audit_cart_test';
-Object.assign(process.env, { PGDATABASE: database, PGHOST: '/tmp', NODE_ENV: 'test', NURTECH_LOCAL_DEMO: 'true' });
+const database = testDatabase('nurtech_autoparts_audit_cart_test');
+Object.assign(process.env, { PGDATABASE: database, PGHOST: testHost, NODE_ENV: 'test', NURTECH_LOCAL_DEMO: 'true' });
 let pool: import('pg').Pool;
 let api: typeof import('../src/lib/server').handleRequest;
 const run = `audit-cart-${randomUUID()}`;
@@ -34,7 +35,7 @@ async function call(who: Actor, method: string, path: string, body?: unknown) {
 function ok(result: {status:number;data:unknown}) { assert.equal(result.status,200,JSON.stringify(result.data)); }
 before(async () => {
   const db = await import('../src/lib/db'); pool = db.pool;
-  assert.equal(db.connectionOptions.database,database); assert.equal(db.connectionOptions.host,'/tmp');
+  assert.equal(db.connectionOptions.database,database); assert.equal(db.connectionOptions.host,testHost);
   await db.setupDatabase(); assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name,database);
   api = (await import('../src/lib/server')).handleRequest; seller = await actor('demo-riyadh');
 });

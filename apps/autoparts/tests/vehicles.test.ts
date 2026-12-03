@@ -1,10 +1,11 @@
+import {testDatabase, testHost} from './test-database';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import type { FitmentRequest, Vehicle } from '../src/lib/vehicle-types';
 
 delete process.env.DATABASE_URL;
-Object.assign(process.env, { PGDATABASE: 'nurtech_autoparts_vin_test', PGHOST: '/tmp', NODE_ENV: 'test', NURTECH_LOCAL_DEMO: 'true' });
+Object.assign(process.env, { PGDATABASE: testDatabase('nurtech_autoparts_vin_test'), PGHOST: testHost, NODE_ENV: 'test', NURTECH_LOCAL_DEMO: 'true' });
 let pool: import('pg').Pool;
 let api: typeof import('../src/lib/server').handleRequest;
 let normalizeVin: typeof import('../src/lib/vehicles').normalizeVin;
@@ -51,7 +52,7 @@ async function evidence(vehicle: Vehicle, offerId: string) {
 }
 before(async () => {
   const db = await import('../src/lib/db'); pool = db.pool; await db.setupDatabase();
-  assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name, 'nurtech_autoparts_vin_test');
+  assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name, testDatabase('nurtech_autoparts_vin_test'));
   api = (await import('../src/lib/server')).handleRequest;
   ({ normalizeVin, getFitmentEvidence, getVehicleSnapshot } = await import('../src/lib/vehicles'));
   buyer = await actor('buyer'); stranger = await actor('buyer'); owner = await actor('owner', 'demo-riyadh');

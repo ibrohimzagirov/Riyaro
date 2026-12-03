@@ -1,9 +1,10 @@
+import {testDatabase, testHost} from './test-database';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {before,beforeEach,after,test} from 'node:test';
 
 delete process.env.DATABASE_URL;
-Object.assign(process.env,{PGDATABASE:'nurtech_autoparts_local_auth_test',PGHOST:'/tmp',NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
+Object.assign(process.env,{PGDATABASE:testDatabase('nurtech_autoparts_local_auth_test'),PGHOST:testHost,NODE_ENV:'test',NURTECH_LOCAL_DEMO:'true'});
 let pool:import('pg').Pool;
 let auth:typeof import('../src/lib/local-auth');
 let databaseReady=false;
@@ -18,7 +19,7 @@ async function account(options:{password?:string;contact?:string;initialPath?:st
 const isError=(code:string,status:number)=>(error:unknown)=>error instanceof auth.LocalAuthError&&error.code===code&&error.status===status;
 before(async()=>{
   const db=await import('../src/lib/db');pool=db.pool;auth=await import('../src/lib/local-auth');await db.setupDatabase();
-  assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name,'nurtech_autoparts_local_auth_test');databaseReady=true;
+  assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name,testDatabase('nurtech_autoparts_local_auth_test'));databaseReady=true;
 });
 beforeEach(async()=>{await pool.query('DELETE FROM local_auth_attempts');});
 after(async()=>{
